@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { open, lstat, realpath } from "node:fs/promises";
-import { extname, resolve } from "node:path";
+import { open, lstat, realpath, mkdtemp, writeFile } from "node:fs/promises";
+import { basename, extname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiClient } from "../api/client.js";
 import { loadRuntimeConfig } from "../core/config.js";
 import { openUrl } from "../core/open.js";
 import { json } from "../core/output.js";
+import { checkImageCursor, dramaSeries, type Receipt, type Workspace } from "./drama-batch.js";
+import { uuid, type ReviewRuntime } from "./review-series.js";
 
 const root = "/cli/drama";
 const site = "https://miraivfx.art/mvp/projects/";
-const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const steps: Record<string,string> = {
   directions:"", choose:"candidate_id", development:"", "confirm-plan":"",
   normalize_screenplay:"", screenplay:"episode", "confirm-script":"episode",
@@ -19,16 +20,17 @@ const steps: Record<string,string> = {
 const fields = {
   options:"", inspect:"project-id", create:"title branch-id mode file request-id episode-count target-seconds language aspect-ratio style",
   upload:"project-id target file version", run:"project-id version step target instructions minutes",
-  batch:"project-id version target max-credits minutes", status:"project-id request-id",
+  batch:"project-id version step target max-credits minutes timeout", status:"project-id request-id",
   wait:"project-id request-id timeout", download:"project-id media-id output",
+  export:"project-id version episode output",
 };
 const switches: Record<string,string[]> = {
   create:["dry-run","allow-upload","yes"], upload:["dry-run","allow-upload","yes"],
-  run:["dry-run","yes","open"], batch:["dry-run","yes","open"], wait:["continue-batch"],
+  export:["dry-run","yes"],
+  run:["dry-run","yes","open"], batch:["dry-run","yes","open","wait"], wait:["continue-batch"],
 };
 const types: Record<string,string> = {".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"};
 
-type Receipt = {project_id:string; request_id:string; status:string; step:string; targets:string[]; submitted:number};
 function parse(action: string, args: string[]) {
   if (!Object.hasOwn(fields,action)) throw new Error("See mir-cli drama list");
   const allowed = fields[action as keyof typeof fields].split(" ");
@@ -86,7 +88,7 @@ async function requireDrama(api:ApiClient) {
     throw new Error("The site has not enabled drama review. No operation was submitted.");
 }
 
-export async function drama(api:ApiClient, action:string, args:string[]) {
+export async function drama(api:ApiClient, action:string, args:string[], runtime?:ReviewRuntime) {
   const flags = parse(action,args);
   const has = (name:string) => flags.has(name);
   const value = (name:string, fallback?:string) => {
@@ -100,7 +102,7 @@ export async function drama(api:ApiClient, action:string, args:string[]) {
     return Number(raw);
   };
   const preview = has("dry-run");
-  if (["create","upload","run","batch"].includes(action) && has("yes") === preview)
+  if (["create","upload","run","batch","export"].includes(action) && has("yes") === preview)
     throw new Error("Choose --dry-run or --yes");
   if (["create","upload"].includes(action) && !preview && !has("allow-upload"))
     throw new Error("Upload requires --allow-upload");
@@ -127,36 +129,92 @@ export async function drama(api:ApiClient, action:string, args:string[]) {
   const pid = value("project-id").toLowerCase(), base = root+"/"+pid;
   const project_url = site+pid;
   const inspect = async () => {
-    const result = await api.getJson<{project:{id:string};version:string}>(base);
+    const result = await api.getJson<Workspace>(base);
     if (result?.project?.id !== pid || !/^[a-f0-9]{64}$/.test(result.version)) throw new Error("Project unavailable");
     return {...result,project_url};
   };
   if (action === "inspect") { await requireDrama(api); return inspect(); }
-  if (action === "download") {
-    const mid = value("media-id").toLowerCase(), directory = value("output");
+  if (action === "download" || action === "export") {
+    const directory = value("output");
     checkLocalPath(directory);
     const dir = await lstat(directory);
     if (!dir.isDirectory() || !await directPath(directory)) throw new Error("Select an existing local output directory");
     await requireDrama(api);
+    if (action === "export") {
+      const episode = count("episode",200);
+      const state = await inspect();
+      const board = state.artifacts.find(a=>a.key==="storyboard/"+episode);
+      if (state.version!==value("version") || !board?.confirmed || board.outdated)
+        throw new Error("Check the current episode storyboard");
+      const clips = state.fragments.filter(f=>f.episode===episode).map((f,i)=>{
+        const target = episode+":"+f.code;
+        const choices = state.media.filter(m=>m.role==="clip" && m.target===target);
+        const selected = choices.filter(m=>m.selected);
+        const clip = selected[0] ?? choices.at(-1);
+        if (!f.code || selected.length>1 || !clip?.current || !uuid.test(clip.id))
+          throw new Error("Choose a current video for every shot on the website");
+        return {shot:i+1,target,media_id:clip.id};
+      });
+      if (!clips.length || new Set(clips.map(c=>c.target)).size!==clips.length)
+        throw new Error("Check the episode shot list");
+      const plan = {project_url,episode,version:state.version,clips};
+      if (preview) return {...plan,dry_run:true};
+      const folder = await mkdtemp(join(resolve(directory),"episode-"+String(episode).padStart(2,"0")+"-"));
+      const downloaded = [];
+      for (const clip of clips) {
+        try {
+          const saved = await api.downloadDrama(pid,clip.media_id,folder,clip.shot);
+          downloaded.push({...clip,file:basename(saved)});
+        } catch {
+          return {status:"stopped",reason:"download_failed",folder,downloaded,current:clip,project_url};
+        }
+      }
+      await writeFile(join(folder,"manifest.json"),JSON.stringify({...plan,clips:downloaded},null,2)+"\n",{flag:"wx",mode:0o600});
+      return {status:"completed",folder,downloaded,project_url};
+    }
+    const mid = value("media-id").toLowerCase();
     const saved = await api.downloadDrama(pid,mid,directory);
     return {project_url,media_id:mid,file:saved};
   }
-  if (action === "status" || action === "wait") {
-    const rid = value("request-id").toLowerCase(), url = base+"/requests/"+rid;
-    const deadline = Date.now() + (action === "wait" ? count("timeout",86400,"600") * 1000 : 0);
-    await requireDrama(api);
+  async function waitForReview(rid:string, seconds:number, advance:boolean, initial?:Receipt) {
+    const url = base+"/requests/"+rid;
+    const now = runtime?.now ?? Date.now;
+    const deadline = now() + seconds * 1000;
+    const links = {project_url,review_url:project_url+"/cli-review/"+rid};
+    const signature = (r:Receipt) => JSON.stringify([r.step,r.targets,r.max_credits,r.expires_at]);
+    let scope = initial && signature(initial);
+    let cursor = 0;
     for (;;) {
       const state = await api.getJson<Receipt>(url);
       if (state?.project_id !== pid || state.request_id !== rid) throw new Error("Review request mismatch");
-      const links = {project_url,review_url:project_url+"/cli-review/"+rid};
-      if (action === "status") return {...state,...links};
-      if (state.status === "completed") return {...state,...links,result:await inspect()};
-      if (Date.now() >= deadline) return {...state,...links,timed_out:true};
-      if (state.status === "next" && has("continue-batch") && state.step === "image") {
+      if (!seconds) return {...state,...links};
+      if (advance) {
+        if (scope && scope!==signature(state)) throw new Error("Batch changed. Check the website");
+        scope = signature(state);
+      }
+      if (state.status === "completed") {
+        if (advance && state.step==="image" && (state.submitted!==state.targets.length
+            || state.jobs?.length!==state.submitted || new Set(state.jobs.map(j=>j.id)).size!==state.submitted
+            || !state.jobs.every((j,i)=>uuid.test(j.id) && j.status==="completed" && j.kind==="image" && j.target===state.targets[i])))
+          throw new Error("Check the batch results on the website");
+        return {...state,...links,result:await inspect()};
+      }
+      if (now() >= deadline) return {...state,...links,timed_out:true};
+      if (state.status === "next" && advance && state.step === "image") {
+        checkImageCursor(state,cursor);
+        cursor = state.submitted;
         await api.postJson(url+"/next",{});
       } else if (!["pending","running","queued","waiting"].includes(state.status)) return {...state,...links};
-      await delay(3000);
+      const remaining = Math.max(0,Math.min(3000,deadline-now()));
+      if (runtime) await runtime.pause(remaining);
+      else await delay(remaining);
     }
+  }
+  if (action === "status" || action === "wait") {
+    const rid = value("request-id").toLowerCase();
+    const seconds = action === "wait" ? count("timeout",86400,"600") : 0;
+    await requireDrama(api);
+    return waitForReview(rid,seconds,has("continue-batch"));
   }
   const version = value("version");
   if (!/^[a-f0-9]{64}$/.test(version)) throw new Error("Use the version from drama inspect");
@@ -172,12 +230,22 @@ export async function drama(api:ApiClient, action:string, args:string[]) {
     form.set("expected",version);
     return api.postForm(base+"/image",form);
   }
-  const batch = action === "batch", step = batch ? "image" : value("step"), targets = flags.get("target") || [];
+  const batch = action === "batch", step = value("step",batch ? "image" : undefined), targets = flags.get("target") || [];
   if (!Object.hasOwn(steps,step) || (batch ? targets.length<2 || targets.length>20 : targets.length !== Number(Boolean(steps[step])))
-      || new Set(targets).size !== targets.length || targets.some(t=>t.length>120 || t.trim()!==t)
+      || new Set(targets).size !== targets.length || targets.some(t=>t.length>120 || t.trim()!==t || /[\x00-\x1f\x7f]/.test(t))
       || (has("instructions") && !["choose","screenplay"].includes(step)))
     throw new Error("Check the step and targets in drama list");
-  const body = {version,step,targets,minutes:count("minutes",120,"15"),
+  const minutes = count("minutes",120,"15");
+  if (batch && step !== "image") {
+    if (!["screenplay","storyboard","video"].includes(step) || has("max-credits") || has("wait") || (has("open") && preview))
+      throw new Error("Use screenplay, storyboard or video with individual website reviews. Only fixed-price images accept a budget and --wait.");
+    const timeout = count("timeout",7200,"900");
+    await requireDrama(api);
+    return dramaSeries(api,inspect,{pid,version,step,targets,minutes,timeout,preview,open:has("open"),runtime});
+  }
+  if (has("timeout") && !has("wait")) throw new Error("Use --timeout with --wait for an image batch");
+  const timeout = count("timeout",7200,String(minutes*60));
+  const body = {version,step,targets,minutes,
     ...(batch ? {max_credits:count("max-credits",1000000)} : {}),
     ...(has("instructions") ? {instructions:value("instructions")} : {})};
   if ((body.max_credits ?? Infinity)<targets.length) throw new Error("Insufficient batch limit");
@@ -187,6 +255,15 @@ export async function drama(api:ApiClient, action:string, args:string[]) {
   if (state?.project_id !== pid || !uuid.test(state.request_id) || state.step !== step
       || JSON.stringify(state.targets) !== JSON.stringify(targets)) throw new Error("Check the project before retrying");
   const review_url = project_url+"/cli-review/"+state.request_id;
+  if (has("wait")) {
+    if (state.status!=="pending" || state.submitted!==0 || state.max_credits!==body.max_credits)
+      throw new Error("Check the existing image batch on the website before continuing");
+    const event = {event:"awaiting_web_confirmation",request_id:state.request_id,review_url,targets,max_credits:state.max_credits};
+    if (runtime) runtime.report(event);
+    else console.error(JSON.stringify(event));
+    if (has("open")) await (runtime?.open ?? openUrl)(review_url);
+    return waitForReview(state.request_id,timeout,true,state);
+  }
   if (has("open")) await openUrl(review_url);
   return {...state,review_url,project_url};
 }
@@ -194,7 +271,10 @@ export async function drama(api:ApiClient, action:string, args:string[]) {
 export async function handleDramaCommand(action="",args:string[]) {
   if (["","list","--help","-h"].includes(action)) return json({fields,switches,steps,
     approval:"Website only. Use the version from inspect. Preview create to get a request ID.",
-    batch:"Repeat --target for 2–20 fixed-price image jobs. Use wait --continue-batch after approval."});
+    batch:"Repeat --target 2–20 times. Fixed-price images require --max-credits and support --wait. With --step screenplay, storyboard or video, confirm each request on the website."});
   const config = await loadRuntimeConfig();
-  json(await drama(new ApiClient({baseUrl:config.apiBase,token:config.token}),action,args));
+  const result = await drama(new ApiClient({baseUrl:config.apiBase,token:config.token}),action,args);
+  if (["batch","export"].includes(action) && result && typeof result==="object" && "status" in result
+      && (result.status==="stopped" || args.includes("--wait") && result.status!=="completed")) process.exitCode=1;
+  json(result);
 }

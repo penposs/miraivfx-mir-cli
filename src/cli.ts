@@ -17,7 +17,7 @@ async function main(argv: string[]): Promise<void> {
   }
 
   if (command === "drama") return handleDramaCommand(subcommand, rest);
-  if (command === "workflow" || (command === "canvas" && ["run","review","status"].includes(subcommand))) {
+  if (command === "workflow" || (command === "canvas" && ["run","review","status","batch"].includes(subcommand))) {
     await handleWorkflowCommand(subcommand, rest);
     return;
   }

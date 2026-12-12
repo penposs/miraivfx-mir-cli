@@ -39,9 +39,37 @@ mir-cli drama download --project-id <project-id> --media-id <visible-media-id> -
 
 Download one visible candidate image or completed shot video to an existing directory. Use the website for timeline editing and final assembly. To hand a storyboard to the canvas, use `workflow episode-export` with that episode's storyboard revision.
 
+### Review queues
+
+Use one user-selected list of 2–20 distinct items. A preview checks the current website data and opens no pages. Run the same list with `--yes` instead of `--dry-run` to start a foreground queue. `--open` opens one website link at a time. Without it, pass the links from stderr to the user. The account holder must confirm each drama item or run the focused canvas node. There is no shared spending limit for these individually reviewed items. Do not use a queue when a hard limit is required.
+
+```sh
+mir-cli canvas batch --canvas-id <canvas> --revision <revision> --node-id <image> --node-id <video> --dry-run --json
+mir-cli canvas batch --canvas-id <canvas> --revision <revision> --node-id <image> --node-id <video> --yes --open --timeout 1800 --json
+mir-cli canvas batch --canvas-id <canvas> --revision <revision> --group-id <group> --dry-run --json
+mir-cli drama batch --project-id <project> --version <version> --step screenplay --target 1 --target 2 --dry-run --json
+mir-cli drama batch --project-id <project> --version <version> --step storyboard --target 1 --target 2 --yes --open --json
+mir-cli drama batch --project-id <project> --version <version> --step video --target 1:SC-01 --target 1:SC-02 --dry-run --json
+```
+
+Canvas review orders selected media generators by incoming connections through relays. Text and uploaded materials are inputs. An expanded group must contain only supported nodes. Cycles, missing inputs and unselected upstream generators block review. Wait for each new downloadable result before running another node. Do not run a second generation on the same node during review. The CLI matches the new task ID to the node and canvas results.
+
+Request episode drafts after accepting a plan, storyboards after confirming scripts and preparing references, or videos for existing shot codes. One queue covers one step. Already generated targets require individual review. Generated scripts remain drafts. Website model and credit checks still apply when each request is submitted.
+
+The whole queue has a 900-second default `--timeout` (1–7200 seconds). Each drama request also has a 15-minute default review period (`--minutes` 1–120). Review and completion events are JSON lines on stderr. Stdout carries one final JSON report. A stopped queue exits unsuccessfully and identifies the completed items, the item to check and the remaining targets. Closing the CLI stops local polling. Pending requests may still be approved before expiry and submitted work can finish on the site. No automatic restart or paid retry occurs. Inspect progress and wait for a fresh user instruction before running any remaining items.
+
+### Episode download
+
+Choose an existing local directory. Use the current project version. The CLI uses the saved selection per shot, falling back to the last visible clip when no selection is saved. Missing or outdated clips stop the export before downloading. Each run uses a new directory with numbered video files. A completed download includes a manifest. Partial files are reported separately. This command does not combine clips.
+
+```sh
+mir-cli drama export --project-id <project> --version <version> --episode 1 --output ./results --dry-run --json
+mir-cli drama export --project-id <project> --version <version> --episode 1 --output ./results --yes --json
+```
+
 ### Approved image batch
 
-Only when the user requests it, choose 2–20 distinct card keys, a total credit limit and a review period of 1–120 minutes. The per-card ceiling is the total divided by the number of cards, rounded down. Variable-price jobs are excluded from capped batches. The first task is submitted after website approval. Keep the following wait command running to submit the next approved card only after success. Revoke remaining actions from the review page. Submitted tasks remain in the website project.
+Only when the user requests it, choose 2–20 distinct card keys, a total credit limit and a review period of 1–120 minutes. The per-card ceiling is the total divided by the number of cards, rounded down. Variable-price jobs are excluded from capped batches. The first task is submitted after website approval. Add `--wait` to the batch command to keep it running through review and completion in one invocation. Alternatively, use the separate wait command below when the user asks to proceed. The next card is submitted only after its predecessor succeeds. After an interruption check the existing request and wait for the user's explicit instruction. Revoke remaining actions from the review page. Submitted tasks remain in the website project.
 
 ```sh
 mir-cli drama batch --project-id <project-id> --version <version> --target <first-card> --target <second-card> --max-credits 40 --minutes 30 --yes --open --json

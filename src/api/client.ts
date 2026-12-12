@@ -66,7 +66,7 @@ export class ApiClient {
     return { data: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
   }
 
-  async downloadDrama(project:string, media:string, directory:string): Promise<string> {
+  async downloadDrama(project:string, media:string, directory:string, shot?:number): Promise<string> {
     const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
     if (!uuid.test(project) || !uuid.test(media)) throw new Error("Invalid drama media selection");
     const response = await this.request("/cli/drama/"+project+"/media/"+media+"/download");
@@ -75,7 +75,10 @@ export class ApiClient {
       "video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm"};
     if (!Object.hasOwn(extensions,mime) || !response.body || response.status !== 200)
       throw new Error("Expected completed drama media");
-    const filename = join(directory,media+"-"+randomUUID().slice(0,8)+"."+extensions[mime]);
+    if (shot !== undefined && (!Number.isSafeInteger(shot) || shot < 1 || !mime.startsWith("video/")))
+      throw new Error("Invalid episode clip");
+    const prefix = shot === undefined ? "" : String(shot).padStart(3,"0")+"-";
+    const filename = join(directory,prefix+media+"-"+randomUUID().slice(0,8)+"."+extensions[mime]);
     const handle = await open(filename,"wx",0o600);
     let saved = false;
     try {

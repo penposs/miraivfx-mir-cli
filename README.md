@@ -2,7 +2,16 @@
 
 ## 一键短剧 / One-click drama
 
-`mir-cli drama list --json` 可离线查看命令。用本人账号登录，从指定的本地剧本或创意文件新建网站项目。每次提交后，用户在网页核对内容与费用条件。项目、过程和结果保存在一键短剧中。批量模式仅适用于设定总额和时限的固定价资产图片。
+`mir-cli drama list --json` 可离线查看命令。用本人账号登录，从指定的本地剧本或创意文件新建网站项目。每次提交后，用户在网页核对内容与费用条件。项目、过程和结果保存在一键短剧中。固定价资产图片可设总额和时限，一次授权。分集剧本、分镜、视频和画布节点可一次列出多个目标，逐项在网页确认。
+
+## 批量操作 / Batches
+
+- 先用 `--dry-run` 检查顺序。确认清单后改用 `--yes --open`，由本人在网页操作。出现失败或状态不明时停止。
+- `canvas batch` 支持点名多个生成节点或一个分组。按连线顺序核对新结果，不自动加入组外生成节点。
+- `drama batch` 可按集或镜头逐项申请。`drama export` 按镜头顺序下载一集的可用视频和清单。
+- 关闭命令不会撤销已经提交的网站任务。换设备、登录或再次打开工具都不会自动续作。
+
+See [batch examples](docs/COMMANDS.md#review-queues) for the available approval modes.
 
 Use [the drama commands](docs/COMMANDS.md#one-click-drama) to import a script, request a step for website approval, retrieve results and continue the same production online.
 
@@ -84,7 +93,7 @@ Each creation writes the video node and all incoming reference connections toget
 
 Current public install:
 
-Version 0.6.0 adds four offline workflow blueprints for story scripts, image generation/character views, multi-reference video and music. Agents can inspect the correct node types, input connections and construction commands before building a canvas.
+The CLI includes four offline workflow blueprints for story scripts, image generation/character views, multi-reference video and music. Agents can inspect the correct node types, input connections and construction commands before building a canvas.
 
 Virtual Shoot file compilation and validation work offline. Browser previews require the current web renderer.
 

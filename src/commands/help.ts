@@ -8,6 +8,11 @@ Usage:
   mir-cli drama inspect --project-id <id> --json
   mir-cli drama run --project-id <id> --version <version> --step normalize_screenplay --yes --open --json
   mir-cli drama wait --project-id <id> --request-id <request> --json
+  mir-cli drama batch --project-id <id> --version <version> --step storyboard --target 1 --target 2 --dry-run --json
+  mir-cli drama export --project-id <id> --version <version> --episode 1 --output ./results --dry-run --json
+  mir-cli drama batch --project-id <id> --version <version> --target <card1> --target <card2> --max-credits 20 --wait --yes --open --json
+  mir-cli canvas batch --canvas-id <id> --revision <revision> --node-id <first> --node-id <second> --dry-run --json
+  mir-cli canvas batch --canvas-id <id> --revision <revision> --group-id <group> --yes --open --json
   mir-cli workflow list --json
   mir-cli workflow capabilities --json
   mir-cli workflow skills --search <term> --json

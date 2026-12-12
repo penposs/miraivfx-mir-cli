@@ -6,6 +6,8 @@ import { loadRuntimeConfig } from "../core/config.js";
 import { json } from "../core/output.js";
 import { addGenericNode, getCanvasData } from "./canvas.js";
 import { randomUUID } from "node:crypto";
+import { canvasBatch } from "./canvas-batch.js";
+import { canvasLink, uuid, nodeId as identifier } from "./review-series.js";
 
 const SITE = "https://miraivfx.art";
 const PAGES = {
@@ -24,8 +26,6 @@ const writes = {
   "episode-export": ["episode","project-id number revision",""],
   "commerce-insert": ["commerce","result-id project-id canvas-id revision",""],
 } as const;
-const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
-const identifier = /^[a-zA-Z0-9_.:-]{1,128}$/;
 
 function value(args: string[], name: string): string {
   const result = getFlagValue(args, "--" + name)?.trim();
@@ -66,11 +66,13 @@ export function catalog() {
       [name,{required:required.split(" "),optional:optional.split(" ").filter(Boolean)}])),
     apply: ["canvas-id","revision","file"], write_flags: ["--dry-run","--yes"],
     run: {required:["canvas-id","node-id"], optional:["--open"], confirmation:"website"},
+    batch: {required:["canvas-id","revision","repeated node-id or one group-id"], optional:["--open","--timeout"], confirmation:"website_each"},
     open: {page: Object.keys(PAGES), optional:["--open"]},
   };
 }
 
 export async function workflow(api: ApiClient, action: string, args: string[]) {
+  if (action === "batch") return canvasBatch(api,args);
   if (Object.hasOwn(lists,action)) return api.getJson("/cli/" + action + query(args, lists[action]));
   if (action === "skill") {
     const id = value(args, "skill-id");
@@ -93,9 +95,7 @@ export async function workflow(api: ApiClient, action: string, args: string[]) {
     const node = canvas.nodes.find((n:any) => n.id === id) as any;
     if (!node || node.type === "existing" || canvas.id !== cid || !uuid.test(canvas.project_id)
         || !Number.isSafeInteger(canvas.revision)) throw new Error("Inspect the selected canvas and node first");
-    const url = new URL("/canvas",SITE);
-    url.search = new URLSearchParams({projectId:canvas.project_id, canvasId:cid,
-      reviewNode:id, reviewRevision:String(canvas.revision)}).toString();
+    const url = canvasLink(canvas.project_id,cid,id,canvas.revision!);
     return {...await link(url,args), state:"awaiting_web_confirmation", node_id:id, revision:canvas.revision};
   }
   if (action === "apply") {
@@ -170,5 +170,7 @@ export async function handleWorkflowCommand(action = "", args: string[]) {
   if (["", "list", "--help", "-h"].includes(action)) return json(catalog());
   const config = await loadRuntimeConfig();
   const api = new ApiClient({baseUrl:config.apiBase, token:config.token});
-  json(await workflow(api, action, args));
+  const result = await workflow(api, action, args);
+  if (action === "batch" && (result as {status?:string}).status === "stopped") process.exitCode = 1;
+  json(result);
 }

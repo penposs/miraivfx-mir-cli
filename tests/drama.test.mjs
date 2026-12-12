@@ -75,7 +75,11 @@ test("run returns website-only approval for one step, without calling jobs or ap
 test("only explicitly enabled batch wait continues and stops on uncertainty",async()=>{
   const calls=[];
   let status="next";
-  const api={getJson:async p=>p.endsWith("capabilities")?approved:p.endsWith(pid)?view:{...state,status,submitted:1},
+  const receipt={...state,max_credits:10,expires_at:new Date(Date.now()+600000).toISOString(),
+    jobs:[{id:randomUUID(),target:"A",kind:"image",status:"completed"}]};
+  const finished = {...receipt,submitted:2,jobs:[...receipt.jobs,{id:randomUUID(),target:"B",kind:"image",status:"completed"}]};
+  const api={getJson:async p=>p.endsWith("capabilities")?approved:p.endsWith(pid)?view:
+    status==="completed"?{...finished,status}:{...receipt,status,submitted:1},
     postJson:async(p,b)=>{calls.push(p);if(p.endsWith("/next")){assert.deepEqual(b,{});status="completed";}return state;}};
   assert.equal((await drama(api,"batch",batch)).status,"pending");
   assert.equal((await drama(api,"wait",request)).status,"next");
