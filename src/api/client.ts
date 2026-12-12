@@ -1,3 +1,7 @@
+import { open, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+
 export interface ApiClientOptions {
   baseUrl: string;
   token?: string;
@@ -60,6 +64,38 @@ export class ApiClient {
       throw new Error("Not a canvas result");
     const response = await this.request(route);
     return { data: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
+  }
+
+  async downloadDrama(project:string, media:string, directory:string): Promise<string> {
+    const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+    if (!uuid.test(project) || !uuid.test(media)) throw new Error("Invalid drama media selection");
+    const response = await this.request("/cli/drama/"+project+"/media/"+media+"/download");
+    const mime = response.headers.get("content-type")?.split(";")[0] || "";
+    const extensions: Record<string,string> = {"image/png":"png","image/webp":"webp","image/jpeg":"jpg",
+      "video/mp4":"mp4","video/quicktime":"mov","video/webm":"webm"};
+    if (!Object.hasOwn(extensions,mime) || !response.body || response.status !== 200)
+      throw new Error("Expected completed drama media");
+    const filename = join(directory,media+"-"+randomUUID().slice(0,8)+"."+extensions[mime]);
+    const handle = await open(filename,"wx",0o600);
+    let saved = false;
+    try {
+      const reader = response.body.getReader();
+      let size = 0;
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > 1024**3) { await reader.cancel(); throw new Error("Drama media exceeds 1 GiB"); }
+        await handle.writeFile(value);
+      }
+      if (!size) throw new Error("Empty drama download");
+      await handle.sync();
+      saved = true;
+      return filename;
+    } finally {
+      await handle.close();
+      if (!saved) await unlink(filename);
+    }
   }
 
   private headers(): Record<string, string> {

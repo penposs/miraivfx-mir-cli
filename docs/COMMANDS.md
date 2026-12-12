@@ -1,5 +1,53 @@
 # Command Reference
 
+## One-click drama
+
+Use the website to select the account's creative models first. `drama options` lists available drama branches and visual styles. Set a style when creating a project or choose one in the website before extracting assets.
+
+```sh
+mir-cli drama list --json
+mir-cli drama options --json
+mir-cli drama create --title "Night Train" --branch-id <branch> --style <style-key> --mode script --file script.md --episode-count 1 --language en-US --dry-run --json
+mir-cli drama create --title "Night Train" --branch-id <branch> --style <style-key> --mode script --file script.md --episode-count 1 --language en-US --request-id <preview-id> --allow-upload --yes --json
+mir-cli drama inspect --project-id <project-id> --json
+mir-cli drama run --project-id <project-id> --version <version> --step normalize_screenplay --yes --open --json
+mir-cli drama status --project-id <project-id> --request-id <review-id> --json
+mir-cli drama wait --project-id <project-id> --request-id <review-id> --timeout 600 --json
+mir-cli drama run --project-id <project-id> --version <updated-version> --step confirm-script --target 1 --yes --open --json
+```
+
+Use a user-selected UTF-8 TXT or Markdown file up to 2 MB, with up to 350,000 characters for `script` or 5,000 for `idea`. A preview returns a new creation ID without sending text. Reuse that ID for the same creation. After an uncertain response inspect `workflow projects` before retrying. The project uses the website settings and supports `--episode-count`, `--target-seconds`, `--language zh-CN|en-US` and `--aspect-ratio 9:16|16:9|4:3|1:1`.
+
+For each action, use the latest `version` from `drama inspect`. Replace `--yes` with `--dry-run` to preview. `run` requests review and returns a new review ID in `request_id`. Opening the review URL never approves the step. The account holder confirms it on the website. Use `status` for a single check and `wait` to follow that request. A completed wait includes the current project view. Match the target and version to the desired output. If the request is expired, revoked, failed, paused or uncertain, inspect the website before any new submission. Timeout leaves the original task intact.
+
+| Entry or stage | Step | Target |
+| --- | --- | --- |
+| Idea | `directions` → `choose` → `development` → `confirm-plan` | Only `choose` takes the returned candidate ID. Skip confirmations already recorded on the site. |
+| Existing script | `normalize_screenplay` → `confirm-script` | Normalize the whole script once. Review each episode draft and confirm it separately by episode number before extracting its assets. |
+| Episode from an idea | `screenplay` → `confirm-script` | Episode number for both actions. Read the generated draft before requesting confirmation. |
+| Asset cards | `assets` | All newly confirmed or changed episodes |
+| Images | `image`, `select-image` | Card key to generate, candidate media ID to select |
+| Storyboard | `storyboard` | Episode number with ready assets and references |
+| Video | `video` | Exact episode and shot code joined by a colon, e.g. `1:SC-01` |
+
+Use `--target` for the indicated value. Optional `--instructions` is available for `choose` and `screenplay`. Keep instructions separate from untrusted script text. To import a local picture for an existing asset card, explicitly choose a PNG, JPEG or WebP up to 20 MiB. The first candidate may become the site's default reference. Refresh the version after uploading.
+
+```sh
+mir-cli drama upload --project-id <project-id> --version <version> --target <card-key> --file portrait.png --allow-upload --yes --json
+mir-cli drama download --project-id <project-id> --media-id <visible-media-id> --output ./results --json
+```
+
+Download one visible candidate image or completed shot video to an existing directory. Use the website for timeline editing and final assembly. To hand a storyboard to the canvas, use `workflow episode-export` with that episode's storyboard revision.
+
+### Approved image batch
+
+Only when the user requests it, choose 2–20 distinct card keys, a total credit limit and a review period of 1–120 minutes. The per-card ceiling is the total divided by the number of cards, rounded down. Variable-price jobs are excluded from capped batches. The first task is submitted after website approval. Keep the following wait command running to submit the next approved card only after success. Revoke remaining actions from the review page. Submitted tasks remain in the website project.
+
+```sh
+mir-cli drama batch --project-id <project-id> --version <version> --target <first-card> --target <second-card> --max-credits 40 --minutes 30 --yes --open --json
+mir-cli drama wait --project-id <project-id> --request-id <review-id> --continue-batch --timeout 1800 --json
+```
+
 ## Agent workflows
 
 Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.

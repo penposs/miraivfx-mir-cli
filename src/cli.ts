@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { handleDramaCommand } from "./commands/drama.js";
 import { handleAuthCommand } from "./commands/auth.js";
 import { handleCanvasCommand } from "./commands/canvas.js";
 import { handleProjectCommand } from "./commands/project.js";
@@ -15,6 +16,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  if (command === "drama") return handleDramaCommand(subcommand, rest);
   if (command === "workflow" || (command === "canvas" && ["run","review","status"].includes(subcommand))) {
     await handleWorkflowCommand(subcommand, rest);
     return;

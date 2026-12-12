@@ -1,7 +1,7 @@
 interface:
   display_name: "Miraivfx MIR CLI"
-  short_description: "Guide and operate all Miraivfx canvas node workflows"
-  default_prompt: "Use $miraivfx-mir-cli to inspect my canvas, read the matching built-in workflow template before choosing nodes and connections, check current model capabilities, and perform the requested operation."
+  short_description: "Work with Miraivfx canvases and one-click dramas"
+  default_prompt: "Use $miraivfx-mir-cli to inspect my Miraivfx project, prepare the requested canvas or one-click drama step, and show me the review link before generation."
 
 policy:
   allow_implicit_invocation: true

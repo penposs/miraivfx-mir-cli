@@ -1,5 +1,11 @@
 # Miraivfx MIR CLI
 
+## 一键短剧 / One-click drama
+
+`mir-cli drama list --json` 可离线查看命令。用本人账号登录，从指定的本地剧本或创意文件新建网站项目。每次提交后，用户在网页核对内容与费用条件。项目、过程和结果保存在一键短剧中。批量模式仅适用于设定总额和时限的固定价资产图片。
+
+Use [the drama commands](docs/COMMANDS.md#one-click-drama) to import a script, request a step for website approval, retrieve results and continue the same production online.
+
 ## Agent workflows
 
 Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.

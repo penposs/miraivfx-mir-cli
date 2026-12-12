@@ -2,6 +2,12 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
+  mir-cli drama list --json
+  mir-cli drama options --json
+  mir-cli drama create --title <title> --branch-id <branch> --mode script --file script.md --dry-run --json
+  mir-cli drama inspect --project-id <id> --json
+  mir-cli drama run --project-id <id> --version <version> --step normalize_screenplay --yes --open --json
+  mir-cli drama wait --project-id <id> --request-id <request> --json
   mir-cli workflow list --json
   mir-cli workflow capabilities --json
   mir-cli workflow skills --search <term> --json
