@@ -42,7 +42,7 @@ export async function loginWithPkce(options: OidcLoginOptions): Promise<AuthSess
   const state = randomUrlSafe();
   const codeVerifier = randomUrlSafe(64);
   const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
-  const scopes = options.scopes ?? ["openid", "email", "profile", "offline_access"];
+  const scopes = options.scopes ?? ["openid", "email", "profile"];
 
   const authUrl = new URL(discovery.authorization_endpoint);
   authUrl.searchParams.set("client_id", options.clientId);
@@ -56,7 +56,7 @@ export async function loginWithPkce(options: OidcLoginOptions): Promise<AuthSess
     authUrl.searchParams.set("prompt", options.prompt);
   }
 
-  const callbackPromise = waitForCallback(port, redirect.pathname, state, authUrl.toString());
+  const callbackPromise = waitForCallback(port, redirect.pathname, state);
   options.onAuthorizationUrl?.(authUrl.toString());
   if (options.openBrowser !== false) {
     await openUrl(authUrl.toString(), {
@@ -82,7 +82,6 @@ export async function loginWithPkce(options: OidcLoginOptions): Promise<AuthSess
   const session: AuthSession = {
     accessToken,
     ...(token.id_token ? { idToken: token.id_token } : {}),
-    ...(token.refresh_token ? { refreshToken: token.refresh_token } : {}),
     ...(expiresAt ? { expiresAt } : {}),
     tokenType: token.token_type,
     userLabel: decodeJwtSubject(token.id_token) || decodeJwtSubject(accessToken),
@@ -99,7 +98,7 @@ async function fetchDiscovery(issuer: string): Promise<OidcDiscovery> {
   ];
   let response: Response | undefined;
   for (const url of urls) {
-    response = await fetch(url);
+    response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15000) });
     if (response.ok) break;
   }
   if (!response?.ok) {
@@ -108,6 +107,11 @@ async function fetchDiscovery(issuer: string): Promise<OidcDiscovery> {
   const discovery = (await response.json()) as Partial<OidcDiscovery>;
   if (!discovery.authorization_endpoint || !discovery.token_endpoint) {
     throw new Error("OIDC discovery missing authorization_endpoint or token_endpoint");
+  }
+  for (const endpoint of [discovery.authorization_endpoint, discovery.token_endpoint]) {
+    const target = new URL(endpoint);
+    if (target.origin !== "https://auth.miraivfx.art" || target.username || target.password)
+      throw new Error("Unexpected login server");
   }
   return discovery as OidcDiscovery;
 }
@@ -124,18 +128,19 @@ async function exchangeCode(
   body.set("code_verifier", input.codeVerifier);
 
   const response = await fetch(tokenEndpoint, {
+    redirect: "error", signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
   const token = (await response.json().catch(() => ({}))) as TokenResponse;
   if (!response.ok || token.error) {
-    throw new Error(token.error_description || token.error || `Token exchange failed: HTTP ${response.status}`);
+    throw new Error("Login failed. Start a new sign-in.");
   }
   return token;
 }
 
-function waitForCallback(port: number, path: string, expectedState: string, authorizationUrl: string): Promise<string> {
+function waitForCallback(port: number, path: string, expectedState: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       server.close();
@@ -145,7 +150,9 @@ function waitForCallback(port: number, path: string, expectedState: string, auth
     const server = http.createServer((request, response) => {
       try {
         const url = new URL(request.url || "/", `http://127.0.0.1:${port}`);
-        if (url.pathname !== path) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        if (request.method !== "GET" || request.headers.host !== "127.0.0.1:" + port || url.pathname !== path) {
           response.writeHead(404);
           response.end("Not found");
           return;
@@ -154,11 +161,11 @@ function waitForCallback(port: number, path: string, expectedState: string, auth
         const state = url.searchParams.get("state");
         if (state !== expectedState) {
           response.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
-          response.end(renderInvalidStatePage(authorizationUrl));
+          response.end("Login request does not match. Return to your current login window.");
           return;
         }
         if (error) {
-          throw new Error(url.searchParams.get("error_description") || error);
+          throw new Error("Sign-in was not completed.");
         }
         const code = url.searchParams.get("code");
         if (!code) {
@@ -190,36 +197,4 @@ function waitForCallback(port: number, path: string, expectedState: string, auth
 
 function randomUrlSafe(size = 32): string {
   return randomBytes(size).toString("base64url");
-}
-
-function renderInvalidStatePage(authorizationUrl: string): string {
-  const escapedUrl = escapeHtml(authorizationUrl);
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>Miraivfx CLI login</title>
-    <style>
-      body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 720px; margin: 48px auto; padding: 0 24px; line-height: 1.5; color: #172033; }
-      a.button { display: inline-block; margin-top: 16px; padding: 10px 14px; border-radius: 6px; background: #2563eb; color: white; text-decoration: none; }
-      code { word-break: break-all; background: #f3f4f6; padding: 2px 4px; border-radius: 4px; }
-    </style>
-  </head>
-  <body>
-    <h1>This is an old login callback</h1>
-    <p>The browser opened a callback URL from another CLI login attempt. The CLI is still waiting for the current login.</p>
-    <p>Continue with the current authorization URL:</p>
-    <p><a class="button" href="${escapedUrl}">Continue CLI login</a></p>
-    <p><code>${escapedUrl}</code></p>
-  </body>
-</html>`;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }

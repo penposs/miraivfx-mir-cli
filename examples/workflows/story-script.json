@@ -4,12 +4,6 @@
   "title": "故事脚本生成",
   "task": "llm",
   "intents": ["故事", "剧本", "分集大纲", "分镜脚本", "story", "script"],
-  "source": {
-    "repository": "miraivfx-saas",
-    "path": "frontend/public/canvas-templates/story-script.json",
-    "sha256": "9f33046864a08a6745b00165135868d1273559fe6f73ff2658e8708b5d3bdeb7",
-    "adaptation": "保留两级 agent 及各自 text 输出的拓扑；移除原剧本、系统提示词长文、历史输出和完成状态，改为用户需求参数。"
-  },
   "guidance": [
     "agent 才是提示词/剧本生成节点，text 只是文本素材或便签。不要用已退役的 llm 类型。",
     "先创建大纲 agent 和单集剧本 agent，再连接 outline-agent → episode-agent，传递上游输出。",

@@ -12,12 +12,12 @@ When testing from this checkout before a CLI release, run `npm run build` and re
 mir-cli canvas v-camera capabilities --json
 mir-cli canvas v-camera scene compile --file plan.json --out scene.json --report scene-report.json --json
 mir-cli canvas v-camera scene validate --file scene.json --step 0.1 --json
-mir-cli canvas v-camera scene capture --file scene.json --times 0,4,8,12 --out frames --app-url http://127.0.0.1:5174 --json
-mir-cli canvas v-camera scene sample --file scene.json --times 4,8 --app-url http://127.0.0.1:5174 --json
-mir-cli canvas v-camera scene render --file scene.json --out previs.mp4 --app-url http://127.0.0.1:5174 --fps 24 --json
+mir-cli canvas v-camera scene capture --file scene.json --times 0,4,8,12 --out frames --json
+mir-cli canvas v-camera scene sample --file scene.json --times 4,8 --json
+mir-cli canvas v-camera scene render --file scene.json --out previs.mp4 --fps 24 --json
 ```
 
-`compile` and file-based `validate` run offline. `sample`, `capture` and `render` load the updated frontend's `/v-camera/previs` route in a fresh isolated Chromium context. Install Chrome/Edge separately or pass `--browser-path`; mir-cli does not download a browser. Set `--app-url` to the actual updated frontend origin. The default is `MIRAIVFX_APP_BASE` or the configured public app; an older deployment has no previs bridge and fails explicitly. API credentials and the user's browser profile are never injected into the renderer.
+`compile` and file-based `validate` run offline. `sample`, `capture` and `render` load the updated frontend's `/v-camera/previs` route in a fresh isolated Chromium context. Use a standard Chrome or Edge installation and the official Miraivfx site. The preview uses an isolated browser context.
 
 Browser commands accept `--width` and `--height` (even integers, 64–3840). Defaults match the project's aspect ratio. `capture` accepts `--view camera|overview` and an optional camera ID with `--camera`. Without a camera override the actual camera cuts are evaluated. It writes numbered PNG files. `sample` returns runtime positions, actor poses/quaternions, camera pose, prop visibility and a rendered chest-point visibility probe for each actor (`inFrame`, `occludedBy`, `visible`). A single chest probe is not a guarantee that the entire actor is visible.
 

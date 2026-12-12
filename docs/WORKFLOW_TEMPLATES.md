@@ -11,7 +11,7 @@ mir-cli canvas templates show story-script --json
 mir-cli canvas templates show music-generation --json
 ```
 
-这些命令完全离线，不需要登录。安装包包含 `examples/workflows/*.json`，从任意工作目录运行均可读取。`show` 返回完整 JSON，包括节点用途、连接方向、参数、参考来源和搭建命令参数数组。
+这些命令完全离线，不需要登录。安装包包含 `examples/workflows/*.json`，从任意工作目录运行均可读取。`show` 返回完整 JSON，包括节点用途、连接方向、参数和搭建命令参数数组。
 
 ## 四个模块怎么搭
 
@@ -34,21 +34,8 @@ mir-cli canvas templates show music-generation --json
 2. 按需求调整 `nodes` 和 `connections`。`role: generation/reference` 是搭建对象；`role: generated-result` 只说明真实运行后的输出。`phase: setup` 是要创建的线；`phase: generated-result` 不在搭建阶段创建。
 3. `setup_plan` 给出有序命令的 `argv` 数组，**不执行命令**。填写 `{{canvas_id}}`、提示词、当前模型及参数。先创建节点，把返回的 `node_id` 绑定到 `bind_node_id_as`；已有参考素材直接绑定现有 ID，跳过创建。
 4. 创建节点的命令可追加 `--dry-run` 检查，执行已获授权的写入时追加 `--yes`。连线命令没有 dry-run，只能在目标明确时追加 `--yes`。`{{node.reference-1}}` 等必须替换成真实返回的 ID，不能直接提交占位符。
-5. 参考图片使用用户已有素材或 `canvas upload --allow-upload` 返回的 URL。图片从左侧连入生成节点：`--from-node <reference_id> --to-node <generator_id>`。多个参考分别连接，不能串成图片链。节点创建命令的 `--connect-to` 方向是新节点到目标。
+5. 参考图片使用用户已有素材或 `canvas upload --allow-upload` 返回的 `asset_id`。图片从左侧连入生成节点：`--from-node <reference_id> --to-node <generator_id>`。多个参考分别连接，不能串成图片链。节点创建命令的 `--connect-to` 方向是新节点到目标。
 6. 按预定顺序连接多图参考，在网页输入区核对顺序与提示词引用编号。不要把旧 `assetOrder`、`receivedMedia` 或 `receivedImages` 当作参数复制。这些字段会包含旧节点和旧媒体标识。
 7. 检查节点、参数和连线后打开画布，让用户在网页执行真实生成。故事两级 agent 按依赖顺序运行。CLI 搭建不意味着模型任务已经开始或已经成功。
 
 Suno 歌词模式使用 `--mode custom --song-title ... --style ... --lyrics ...`；简单描述模式使用 `--mode description --description ...`；纯音乐使用 `--instrumental`，不强塞歌词便签。
-
-## 来源与维护
-
-四个源文件位于 `miraivfx-saas/frontend/public/canvas-templates/`，由 `frontend/src/pages/canvas/config/starterTemplates.ts` 引用：
-
-- `story-script.json`
-- `character-three-view.json`
-- `multi-reference-video.json`
-- `music-generation.json`
-
-CLI 的同名 JSON 是结构范本，不是原始画布导出文件。每个文件的 `source` 记录来源路径、原文件 SHA-256 和转换说明。保留原范例的节点类型及连线拓扑，去掉历史用户媒体、任务、缓存输入、完成状态和旧模型选择；提示词改为用户可替换的输入。多图参考按源文件 `assetOrder` 对应的顺序重新命名节点。
-
-更新时先核对网页节点与模型合同，再更新范本及 CLI 说明；不要把原始导出的用户素材和成功状态重新打包。运行 `npm test` 校验四个结构、创建参数、连线方向、输出排除和离线命令；使用 `npm pack --dry-run --json` 核对四个 JSON 随包分发。

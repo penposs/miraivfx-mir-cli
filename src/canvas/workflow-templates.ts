@@ -21,7 +21,6 @@ export interface WorkflowTemplate {
   title: string;
   task: string;
   intents: string[];
-  source: { repository: string; path: string; sha256: string; adaptation: string };
   guidance: string[];
   nodes: WorkflowNode[];
   connections: { fromNode: string; toNode: string; phase: "setup" | "generated-result" }[];

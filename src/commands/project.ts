@@ -23,6 +23,7 @@ export async function handleProjectCommand(subcommand = "", args: string[]): Pro
   }
 
   if (subcommand === "create") {
+    if (!hasFlag(args, "--yes")) throw new Error("Creating a project requires --yes");
     const name = getFlagValue(args, "--name");
     if (!name) {
       throw new Error("Missing --name");

@@ -14,71 +14,52 @@ export class ApiHttpError extends Error {
 }
 
 export class ApiClient {
+  private verified = false;
   constructor(private readonly options: ApiClientOptions) {}
 
-  async getJson<T>(path: string): Promise<T> {
-    const response = await fetch(`${this.options.baseUrl}${path}`, {
-      headers: this.headers(),
-    });
-    if (!response.ok) {
-      throw await requestError(response);
+  private async request(path: string, options: RequestInit = {}): Promise<Response> {
+    if (!this.options.token) throw new ApiHttpError(401, "Run mir-cli auth login");
+    if (!this.verified && path !== "/cli/capabilities") {
+      const capabilities = await this.getJson<{ version: number }>("/cli/capabilities");
+      if (capabilities.version !== 1) throw new Error("This server does not support the current CLI");
+      this.verified = true;
     }
-    return (await response.json()) as T;
+    if (!/^\/(?!\/)/.test(path) || /[\\#\r\n]/.test(path) || /(^|\/)\.{1,2}(\/|$)/.test(path)) {
+      throw new Error("Invalid request path");
+    }
+    const target = new URL(this.options.baseUrl + path);
+    if (target.origin !== "https://api.miraivfx.art" || !target.pathname.startsWith("/api/")
+        || target.username || target.password) throw new Error("Untrusted API origin");
+    const response = await fetch(target.toString(), {
+      ...options, redirect: "error", headers: { ...this.headers(), ...options.headers },
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) throw await requestError(response);
+    if (response.headers.get("x-mirai-cli-view") !== "1")
+      throw new Error("The site has not enabled the restricted CLI response format");
+    return response;
+  }
+
+  async getJson<T>(path: string): Promise<T> {
+    return await (await this.request(path)).json() as T;
   }
 
   async postJson<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${this.options.baseUrl}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...this.headers(),
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw await requestError(response);
-    }
-    return (await response.json()) as T;
+    return await (await this.request(path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    })).json() as T;
   }
 
-  async putJson<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${this.options.baseUrl}${path}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...this.headers(),
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw await requestError(response);
-    }
-    return (await response.json()) as T;
-  }
-
-  async postForm<T>(path: string, form: FormData): Promise<T> {
-    const response = await fetch(`${this.options.baseUrl}${path}`, {
-      method: "POST",
-      headers: this.headers(),
-      body: form,
-    });
-    if (!response.ok) {
-      throw await requestError(response);
-    }
-    return (await response.json()) as T;
+  async postForm<T>(path: string, body: FormData): Promise<T> {
+    return await (await this.request(path, { method: "POST", body })).json() as T;
   }
 
   async getBinary(path: string): Promise<{ data: Uint8Array; headers: Headers }> {
-    const response = await fetch(`${this.options.baseUrl}${path}`, {
-      headers: this.headers(),
-    });
-    if (!response.ok) {
-      throw await requestError(response);
-    }
-    return {
-      data: new Uint8Array(await response.arrayBuffer()),
-      headers: response.headers,
-    };
+    const route = path.replace(/^\/api\//, "/");
+    if (!/^\/canvas\/[a-f\d-]{36}\/results\/[a-f\d-]{36}\/download$/i.test(route))
+      throw new Error("Not a canvas result");
+    const response = await this.request(route);
+    return { data: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
   }
 
   private headers(): Record<string, string> {
@@ -89,17 +70,10 @@ export class ApiClient {
 }
 
 async function requestError(response: Response): Promise<ApiHttpError> {
-  let detail = "";
-  try {
-    const payload = await response.json() as Record<string, unknown>;
-    const rawDetail = payload.detail ?? payload.error;
-    if (typeof rawDetail === "string") detail = rawDetail;
-    else if (rawDetail && typeof rawDetail === "object") {
-      const object = rawDetail as Record<string, unknown>;
-      detail = String(object.message ?? object.code ?? JSON.stringify(object));
-    }
-  } catch {
-    detail = "";
-  }
-  return new ApiHttpError(response.status, detail);
+  const messages: Record<number, string> = {
+    401: "Session expired. Run mir-cli auth login.", 403: "This action is unavailable to this account or CLI.",
+    404: "Item or workflow unavailable.", 409: "Review the current revision before writing.",
+    413: "File too large.", 422: "Check the selected inputs and model options.", 429: "Too many requests. Try later.",
+  };
+  return new ApiHttpError(response.status, messages[response.status] || "Check the current state before retrying.");
 }

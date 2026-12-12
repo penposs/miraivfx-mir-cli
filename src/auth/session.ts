@@ -65,8 +65,14 @@ export function sessionPath(): string {
 }
 
 export function isSessionExpired(session: AuthSession | null): boolean {
-  if (!session?.expiresAt) return false;
-  return Date.parse(session.expiresAt) <= Date.now() + 30_000;
+  if (!session) return false;
+  const now = Date.now() + 30_000;
+  if (session.expiresAt && !(Date.parse(session.expiresAt) > now)) return true;
+  const jwt = session.idToken || session.accessToken;
+  try {
+    const { exp } = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
+    return typeof exp === "number" && exp * 1000 <= now;
+  } catch { return false; }
 }
 
 export function decodeJwtSubject(token?: string): string | undefined {

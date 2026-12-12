@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 
 export interface OpenUrlOptions {
@@ -6,10 +8,10 @@ export interface OpenUrlOptions {
 }
 
 export async function openUrl(url: string, options: OpenUrlOptions = {}): Promise<void> {
-  if (options.browserCommand) {
-    await spawnShellDetached(buildBrowserCommand(options.browserCommand, url));
-    return;
-  }
+  if (options.browserCommand) throw new Error("Custom shell commands are disabled. Use --browser or --no-open.");
+  const target = new URL(url);
+  if (!["https://miraivfx.art", "https://auth.miraivfx.art"].includes(target.origin)
+      || target.username || target.password) throw new Error("Invalid site URL");
 
   const platform = process.platform;
   const browser = normalizeBrowserName(options.browser);
@@ -35,33 +37,9 @@ async function spawnDetached(command: string, args: string[]): Promise<void> {
   });
 }
 
-async function spawnShellDetached(command: string): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, {
-      detached: true,
-      shell: true,
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    child.once("error", reject);
-    child.once("spawn", () => {
-      child.unref();
-      resolve();
-    });
-  });
-}
-
-function buildBrowserCommand(command: string, url: string): string {
-  return command.includes("{url}") ? command.replaceAll("{url}", shellQuote(url)) : `${command} ${shellQuote(url)}`;
-}
-
-function shellQuote(value: string): string {
-  return `"${value.replaceAll('"', '\\"')}"`;
-}
-
 function getDefaultOpenCommand(platform: NodeJS.Platform, url: string): { command: string; args: string[] } {
   if (platform === "win32") {
-    return { command: "rundll32.exe", args: ["url.dll,FileProtocolHandler", url] };
+    return { command: join(process.env.SystemRoot || "C:\\Windows", "System32", "rundll32.exe"), args: ["url.dll,FileProtocolHandler", url] };
   }
   if (platform === "darwin") {
     return { command: "open", args: [url] };
@@ -79,17 +57,24 @@ function getBrowserCommand(
     return { command: "open", args: ["-a", appName, url] };
   }
 
-  const executable = browserExecutables[browser] ?? browser;
+  const executable = browserExecutables[browser];
   if (platform === "win32") {
-    return { command: "cmd.exe", args: ["/c", "start", "", executable, url] };
+    const file = { chrome: "Google/Chrome/Application/chrome.exe", msedge: "Microsoft/Edge/Application/msedge.exe",
+      firefox: "Mozilla Firefox/firefox.exe", chromium: "Chromium/Application/chrome.exe" }[executable];
+    if (!file) throw new Error("Use --browser edge, chrome or firefox");
+    for (const root of [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA]) {
+      if (root && existsSync(join(root, file))) return { command: join(root, file), args: [url] };
+    }
+    throw new Error("Browser not found. Use --no-open.");
   }
-
   return { command: executable, args: [url] };
 }
 
 function normalizeBrowserName(value?: string): string | undefined {
   const normalized = value?.trim().toLowerCase();
   if (!normalized || normalized === "default") return undefined;
+  if (!Object.hasOwn(browserExecutables, normalized) && !(process.platform === "darwin" && normalized === "safari"))
+    throw new Error("Unsupported browser name");
   return normalized;
 }
 

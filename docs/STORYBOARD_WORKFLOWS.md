@@ -1,6 +1,6 @@
 # 从分镜文件夹创建多参画布
 
-当前视频生成节点是 `seedance2`，标题为“特惠视频生成 seedance minimax”。`seedance` 是提示词助手。省略 `--model` 时，CLI 不写入模型，交给画布使用默认值。用户可以通过 `--model` 指定，也可以之后在画布中切换；显式指定时才查询模型目录验证可用性、参数和参考数量。
+当前视频生成节点是 `seedance2`，标题为“视频生成”。`seedance` 是提示词助手。省略 `--model` 时，CLI 不写入模型，交给画布使用默认值。用户可以通过 `--model` 指定，也可以之后在画布中切换；显式指定时才查询模型目录验证可用性、参数和参考数量。
 
 ## 文件与素材对应
 
@@ -10,7 +10,7 @@ CLI 不会自行扫描文件夹或猜测分镜与素材的语义关系。Agent �
 
 1. 读取 `canvas templates show multi-reference-video --json`、`canvas capabilities --json`、`canvas models --task video --json`。
 2. 在目标画布查询已有素材，复用能确认匹配的素材节点。新文件用 `canvas upload --file <path> --project-id <project_id> --allow-upload --json` 上传；相同文件在一次工作流中只上传一次。
-3. 用真实上传 URL 创建素材：图片为 `canvas node add-reference-image --url <url>`；视频为 `canvas node add-video-reference --content <url>`；音频为 `canvas node add-audio-reference --content <url>`。都需要目标 `--canvas-id`、`--yes --json`，保存返回的 `node_id`。
+3. 用上传返回的 `asset_id` 创建素材。图片选 `canvas node add-reference-image`，视频选 `canvas node add-video-reference`，音频选 `canvas node add-audio-reference`。传入 `--asset-id <asset_id> --canvas-id <canvas_id> --yes --json`，保留返回的 `node_id`。
 4. 每个分镜创建一个 `seedance2`，传入本镜提示词文件和需要的素材 ID。同一素材 ID 可以供多个分镜使用。
 5. 检查返回的 `references` 与提示词编号，写入后用 `canvas inspect --canvas-id <canvas_id> --json` 核对节点和连线，再打开网页查看输入区。视频生成由用户在网页执行。
 

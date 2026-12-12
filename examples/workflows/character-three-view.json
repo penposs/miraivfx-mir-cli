@@ -4,12 +4,6 @@
   "title": "角色三视图 / 生图基础范本",
   "task": "image",
   "intents": ["生图", "文生图", "图生图", "角色三视图", "角色设计", "image generation"],
-  "source": {
-    "repository": "miraivfx-saas",
-    "path": "frontend/public/canvas-templates/character-three-view.json",
-    "sha256": "903f4d2ec9bf725fc8534dab5e44ba5274c55634bd9655efa307432a20fc1603",
-    "adaptation": "保留原始 image → image-item 结构；移除历史媒体、任务、完成状态和过时模型参数；用通用提示词替换原角色内容。"
-  },
   "guidance": [
     "image 是 AI 生图节点；image-item 是参考图或生成后图片素材，不会调用生图模型。",
     "纯文生图只需创建 image 并填写 prompt；不必创建 text、agent 或空白参考图。",

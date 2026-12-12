@@ -1,9 +1,9 @@
 import { NODE_TITLES, NODE_ACTION_ALIASES, assertCurrentNodeType, assertCurrentNodeAction, nodeCatalog, currentCanvasCapabilities } from "../canvas/node-catalog.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cleanClone, configureExtraNode, downloadName } from "../canvas/current.js";
+import { basename, join } from "node:path";
+import { lstat, mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { getFlagValue, hasFlag } from "../core/args.js";
 import { ApiClient, ApiHttpError } from "../api/client.js";
 import { loadRuntimeConfig } from "../core/config.js";
@@ -22,7 +22,8 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     return;
   }
   if (subcommand === "node" && args[0] === "types") {
-    json(nodeCatalog());
+    const { retired_node_types, ...catalog } = nodeCatalog();
+    json(catalog);
     return;
   }
   if (subcommand === "node") assertCurrentNodeAction(args[0] ?? "");
@@ -32,6 +33,12 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
   }
   if (subcommand === "v-camera" && args[0] === "scene" && (LOCAL_SCENE_COMMANDS as readonly string[]).includes(args[1])) {
     await handleLocalSceneCommand(args[1], args.slice(2));
+    return;
+  }
+  if (subcommand === "v-camera" && args[0] === "create" && hasFlag(args, "--dry-run")
+      && getFlagValue(args,"--x") && getFlagValue(args,"--y") && !hasFlag(args, "--group-title")) {
+    const offline = new ApiClient({ baseUrl: "" });
+    json(await addGenericNode(offline, ["--type", "v-camera", ...args.slice(1)], ""));
     return;
   }
   const config = await loadRuntimeConfig();
@@ -48,6 +55,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
   }
 
   if (subcommand === "create") {
+    if (!hasFlag(args, "--yes")) throw new Error("Creating a canvas requires --yes");
     const projectId = requireValue(getFlagValue(args, "--project-id"), "--project-id");
     const name = getFlagValue(args, "--name") ?? "未命名画布";
     const response = await api.postJson<CreateCanvasResponse>("/canvas/create", {
@@ -76,7 +84,8 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
   if (subcommand === "capabilities") {
     const response = await api.getJson<CapabilitiesResponse>("/canvas/capabilities");
     if (response.success === false) throw new Error("Could not read canvas capabilities");
-    json(currentCanvasCapabilities((response.data ?? response) as Record<string, unknown>));
+    const { retired_node_types, server_safe_canvas_node_types, ...visible } = currentCanvasCapabilities((response.data ?? response) as Record<string, unknown>);
+    json(visible);
     return;
   }
 
@@ -106,46 +115,30 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
       throw new Error("Upload requires explicit --allow-upload");
     }
     const filePath = requireValue(getFlagValue(args, "--file"), "--file");
+    const projectId = requireValue(getFlagValue(args, "--project-id"), "--project-id");
+    const file = await lstat(filePath);
+    if (!file.isFile() || file.nlink !== 1 || file.size > 500 * 1024 * 1024 ||
+        !/\.(?:jpe?g|png|webp|gif|avif|mp4|mov|webm|wav|mp3|ogg|m4a|flac|srt|vtt|txt)$/i.test(filePath)
+        || /(?:^|[\\/])(?:\.miraivfx|\.ssh|\.aws|\.gnupg)(?:[\\/]|$)/i.test(filePath)) {
+      throw new Error("Choose one regular media, subtitle or text file");
+    }
     const fileBuffer = await readFile(filePath);
     const fileHash = createHash("sha256").update(fileBuffer).digest("hex");
-    const projectId = getFlagValue(args, "--project-id");
-    if (!hasFlag(args, "--force-upload")) {
-      const cached = await readUploadCache(fileHash, projectId);
-      if (cached) {
-        json({ ...cached, sha256: fileHash, reused: true, cache_hit: true });
-        return;
-      }
-    }
     const form = new FormData();
     form.set("file", new Blob([fileBuffer]), basename(filePath));
     if (projectId) form.set("project_id", projectId);
     const response = await api.postForm<UploadResponse>("/files/upload", form);
     const payload = {
-      filename: response.filename,
-      original_filename: response.original_filename,
-      url: response.url,
-      path: response.path,
-      size: response.size,
-      project_id: response.project_id,
-      converted_to_jpg: response.converted_to_jpg,
-      sha256: fileHash,
-      reused: false,
-      cache_hit: false,
+      asset_id: requireValue(response.asset_id, "uploaded asset ID"),
+      filename: response.filename, mime_type: response.mime_type, size: response.size,
+      project_id: projectId, sha256: fileHash,
     };
-    await writeUploadCache(fileHash, projectId, payload);
     json(payload);
     return;
   }
 
-  if (subcommand === "status") {
-    const payload = manualWebOnlyPayload("canvas status");
-    asJson ? json(payload) : text(payload.message);
-    return;
-  }
-
   if (subcommand === "download") {
-    const payload = manualWebOnlyPayload("canvas download");
-    asJson ? json(payload) : text(payload.message);
+    json(await downloadCanvasResults(api, args));
     return;
   }
 
@@ -254,7 +247,8 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
       return;
     }
     if (action === "add-reference-image") {
-      const result = await addReferenceImageNode(api, rest, config.appBase);
+      requireValue(getFlagValue(rest, "--asset-id"), "--asset-id");
+      const result = await addGenericNode(api, ["--type", "image-item", ...rest], config.appBase);
       if (result.opened && typeof result.url === "string") {
         await openUrl(result.url);
       }
@@ -297,10 +291,8 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     return;
   }
 
-  if (["plan", "deploy", "run"].includes(subcommand)) {
-    const payload = manualWebOnlyPayload(`canvas ${subcommand}`);
-    asJson ? json(payload) : text(payload.message);
-    return;
+  if (["plan", "deploy"].includes(subcommand)) {
+    throw new Error("Unsupported command. Use workflow apply to prepare a draft, then workflow run for browser review");
   }
 
   text("Usage: mir-cli canvas <list|create|open|capabilities|models|templates|inspect|upload|node|group|v-camera>");
@@ -308,22 +300,15 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
 
 const MATERIAL_NODE_TYPES = new Set(["image-item", "video-item", "audio", "file", "text"]);
 
-function manualWebOnlyPayload(command: string): { ok: false; command: string; code: string; message: string } {
-  return {
-    ok: false,
-    command,
-    code: "manual_web_only",
-    message: `${command} is intentionally disabled in mir-cli. Open the canvas in MiraiVFX to submit, inspect task status, or download results manually.`,
-  };
-}
-
 async function listAllCanvases(api: ApiClient): Promise<{ canvases: CanvasListItem[] }> {
   const projectsResponse = await api.getJson<ProjectListResponse>("/projects");
   const projects = projectsResponse.data ?? [];
-  const nested = await Promise.all(
-    projects.map(async (project) => listCanvasesForProject(api, project.id, project.name)),
-  );
-  return { canvases: nested.flat() };
+  const canvases: CanvasListItem[] = [];
+  for (let i = 0; i < projects.length; i += 4) {
+    const batch = await Promise.all(projects.slice(i, i + 4).map(p => listCanvasesForProject(api, p.id, p.name)));
+    canvases.push(...batch.flat());
+  }
+  return { canvases };
 }
 
 async function listCanvasesForProject(
@@ -351,12 +336,16 @@ async function listCanvasesForProject(
 async function listCanvasResults(api: ApiClient, args: string[]): Promise<CanvasResultsPayload> {
   const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
   const limit = getFlagValue(args, "--limit") ?? "100";
+  if (!Number.isInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 200)
+    throw new Error("Choose a result limit from 1 to 200");
   const response = await api.getJson<CanvasResultsResponse>(
     `/canvas/${encodeURIComponent(canvasId)}/results?limit=${encodeURIComponent(limit)}`,
   );
   if (!response.success || !response.data) {
     throw new Error(response.error ?? "Failed to list canvas results");
   }
+  if (response.data.canvas_id !== canvasId) throw new Error("Unexpected canvas");
+  for (const r of response.data.results) r.filename = downloadName(r.id, r.mime_type);
   return response.data;
 }
 
@@ -371,7 +360,7 @@ async function downloadCanvasResults(api: ApiClient, args: string[]): Promise<Ca
   if (resultId && targets.length === 0) {
     throw new Error(`Result not found in canvas ${canvasId}: ${resultId}`);
   }
-  const downloaded = await downloadResultItems(api, outputDir, targets, hasFlag(args, "--overwrite"));
+  const downloaded = await downloadResultItems(api, canvasId, outputDir, targets, hasFlag(args, "--overwrite"));
   return {
     ok: true,
     canvas_id: canvasId,
@@ -387,7 +376,10 @@ async function watchCanvasResults(api: ApiClient, args: string[]): Promise<Canva
   const outputDir = getFlagValue(args, "--output") ?? join(process.cwd(), "miraivfx-results", canvasId);
   const intervalMs = Math.max(5, Number(getFlagValue(args, "--interval") ?? "15")) * 1000;
   const timeoutMs = Math.max(10, Number(getFlagValue(args, "--timeout") ?? "7200")) * 1000;
-  const maxDownloads = Math.max(1, Number(getFlagValue(args, "--max-downloads") ?? "100"));
+  const maxDownloads = Number(getFlagValue(args, "--max-downloads") ?? "100");
+  if (!Number.isFinite(intervalMs) || intervalMs > 3600000 || !Number.isFinite(timeoutMs) || timeoutMs > 86400000
+      || !Number.isInteger(maxDownloads) || maxDownloads < 1 || maxDownloads > 200)
+    throw new Error("Use an interval up to one hour, timeout up to one day and 1–200 downloads");
   const overwrite = hasFlag(args, "--overwrite");
   const startedAt = Date.now();
   const downloaded: DownloadedResult[] = [];
@@ -396,7 +388,7 @@ async function watchCanvasResults(api: ApiClient, args: string[]): Promise<Canva
   while (Date.now() - startedAt <= timeoutMs && downloaded.length < maxDownloads) {
     const payload = await listCanvasResults(api, ["--canvas-id", canvasId, "--limit", String(maxDownloads)]);
     const targets = payload.results.filter((item) => !seen.has(item.id)).slice(0, maxDownloads - downloaded.length);
-    const batch = await downloadResultItems(api, outputDir, targets, overwrite);
+    const batch = await downloadResultItems(api, canvasId, outputDir, targets, overwrite);
     for (const item of batch) {
       downloaded.push(item);
       seen.add(item.id);
@@ -418,6 +410,7 @@ async function watchCanvasResults(api: ApiClient, args: string[]): Promise<Canva
 
 async function downloadResultItems(
   api: ApiClient,
+  canvasId: string,
   outputDir: string,
   results: CanvasResultItem[],
   overwrite: boolean,
@@ -431,10 +424,13 @@ async function downloadResultItems(
     if (!overwrite && existingIds.has(result.id)) {
       continue;
     }
-    const filename = uniqueFilename(outputDir, safeFilename(result.filename || `${result.id}.bin`), overwrite);
+    if (result.canvas_id !== canvasId || result.download_url !== "/api/canvas/" + canvasId + "/results/" + result.id + "/download")
+      throw new Error("Result does not belong to the selected canvas");
+    const filename = uniqueFilename(outputDir, downloadName(result.id, result.mime_type), overwrite);
     const response = await api.getBinary(result.download_url);
     const target = join(outputDir, filename);
-    await writeFile(target, response.data, { flag: overwrite ? "w" : "wx" });
+    if (!(response.headers.get("content-type") || "").startsWith(result.type + "/")) throw new Error("Unexpected media type");
+    await writeResult(target, response.data, overwrite);
     const item = {
       id: result.id,
       canvas_id: result.canvas_id,
@@ -457,20 +453,22 @@ async function downloadResultItems(
 
 async function readResultsManifest(outputDir: string): Promise<ResultsManifest> {
   try {
-    const raw = await readFile(join(outputDir, "manifest.json"), "utf8");
-    const parsed = JSON.parse(raw) as Partial<ResultsManifest>;
-    return {
-      schema: "miraivfx-cli-results-v1",
-      results: Array.isArray(parsed.results) ? parsed.results as DownloadedResult[] : [],
-    };
-  } catch {
+    const path = join(outputDir, "manifest.json");
+    const info = await lstat(path);
+    if (!info.isFile() || info.nlink !== 1 || info.size > 16 * 1024 * 1024) throw new Error();
+    const parsed = JSON.parse(await readFile(path, "utf8")) as Partial<ResultsManifest>;
+    if (parsed.schema !== "miraivfx-cli-results-v1" || !Array.isArray(parsed.results)) throw new Error();
+    return { schema: parsed.schema, results: parsed.results };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      throw new Error("Choose another output directory. Existing manifest.json is not a valid result index.");
     return { schema: "miraivfx-cli-results-v1", results: [] };
   }
 }
 
 async function writeResultsManifest(outputDir: string, manifest: ResultsManifest): Promise<void> {
   await mkdir(outputDir, { recursive: true });
-  await writeFile(join(outputDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  await writeResult(join(outputDir, "manifest.json"), Buffer.from(JSON.stringify(manifest, null, 2)), true);
 }
 
 function formatCanvasResults(results: CanvasResultItem[]): string {
@@ -480,9 +478,11 @@ function formatCanvasResults(results: CanvasResultItem[]): string {
     .join("\n");
 }
 
-function safeFilename(value: string): string {
-  const cleaned = value.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/^\.+$/, "_");
-  return cleaned.slice(0, 180) || "result.bin";
+async function writeResult(target: string, data: Uint8Array, overwrite: boolean) {
+  if (!overwrite) return writeFile(target, data, { flag: "wx", mode: 0o600 });
+  const temp = target + "." + randomUUID() + ".tmp";
+  await writeFile(temp, data, { flag: "wx", mode: 0o600 });
+  try { await rename(temp, target); } finally { await unlink(temp).catch(() => {}); }
 }
 
 function uniqueFilename(outputDir: string, filename: string, overwrite: boolean): string {
@@ -549,7 +549,6 @@ function summarizeCanvas(canvas: CanvasData): Record<string, unknown> {
     group_count: canvas.groups?.length ?? 0,
     node_type_counts: nodeTypeCounts,
     revision: canvas.revision ?? 0,
-    clientModifiedAt: canvas.clientModifiedAt ?? 0,
     updatedAt: canvas.updatedAt,
   };
 }
@@ -708,14 +707,16 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   }
   const shouldOpen = hasFlag(args, "--open");
   const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
-  const nodeType = requireValue(getFlagValue(args, "--type"), "--type");
-  assertCurrentNodeType(nodeType);
+  const requestedType = requireValue(getFlagValue(args, "--type"), "--type");
+  assertCurrentNodeType(requestedType);
+  const nodeType = requestedType === "video-upscale" ? "video" : requestedType;
   const content = await readPromptContent(args) ?? "";
   const referenceIds = parseIdFlags(args, ["--reference-node"]);
   if (hasFlag(args, "--reference-node") && !referenceIds.length) throw new Error("--reference-node requires at least one material node ID");
-  if (referenceIds.length && nodeType !== "seedance2") throw new Error("--reference-node is supported for seedance2 video nodes");
+  if (referenceIds.length && !["seedance2", "seed-audio", "video-upscale", "image", "agent", "upscale"].includes(requestedType))
+    throw new Error("This type does not accept --reference-node");
   const rawTitle = getFlagValue(args, "--title");
-  const title = getFlagValue(args, "--node-title") ?? defaultTitleForNode(nodeType);
+  const title = getFlagValue(args, "--node-title") ?? defaultTitleForNode(requestedType);
   const requestedX = parseOptionalNumber(getFlagValue(args, "--x"), "--x");
   const requestedY = parseOptionalNumber(getFlagValue(args, "--y"), "--y");
   const groupTitle = getFlagValue(args, "--group-title");
@@ -724,7 +725,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     throw new Error("--group-with requires --group-title");
   }
   const shape = defaultShapeForNode(nodeType);
-  const canvas = requestedX === undefined || requestedY === undefined || groupTitle || referenceIds.length
+  const canvas = !dryRun || requestedX === undefined || requestedY === undefined || groupTitle || referenceIds.length
     ? await getCanvasData(api, canvasId)
     : undefined;
   const position = resolveNodePosition(canvas, nodeType, shape, requestedX, requestedY);
@@ -732,13 +733,14 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   const y = position.y;
   const width = parseOptionalNumber(getFlagValue(args, "--width"), "--width") ?? shape.width;
   const height = parseOptionalNumber(getFlagValue(args, "--height"), "--height") ?? shape.height;
-  const status = getFlagValue(args, "--status") ?? defaultStatusForNode(nodeType, content);
+  const status = getFlagValue(args, "--status") ?? defaultStatusForNode(nodeType, content || getFlagValue(args, "--asset-id") || "");
   const model = getFlagValue(args, "--model");
   const dataJson = parseSettings(getFlagValue(args, "--data-json")) ?? {};
   if (referenceIds.length && ["assetOrder", "receivedMedia", "receivedImages"].some(key => key in dataJson)) {
     throw new Error("--reference-node derives input order from real connections; omit assetOrder/receivedMedia/receivedImages");
   }
   const nodeData = normalizeNodeDataForType(nodeType, args, content, rawTitle, dataJson);
+  configureExtraNode(requestedType, args, nodeData, content, resolveReferenceInputs(canvas?.nodes ?? [], referenceIds));
   if (nodeType === "depth-map") {
     nodeData.depthSettings = { ...DEPTH_DEFAULTS, ...(nodeData.depthSettings as Record<string, unknown> | undefined) };
   }
@@ -759,7 +761,10 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     }
   } else if (model) {
     const modelTask = modelTaskForNode(nodeType);
-    if (modelTask) await assertModelAvailable(api, modelTask, model);
+    if (modelTask) {
+      const selected = await assertModelAvailable(api, modelTask, model);
+      if (nodeType === "image") checkImageOptions(nodeData, selected);
+    }
   }
 
   if (content && MATERIAL_NODE_TYPES.has(nodeType) && looksLikeUrl(content)) {
@@ -812,7 +817,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
         },
       )
     : undefined;
-  const baseRevision = group || referenceIds.length ? requireCanvasRevision(canvas) : undefined;
+  const baseRevision = canvas ? requireCanvasRevision(canvas) : undefined;
   if (group && canvas) {
     assertCanvasIdsWereAbsent(canvas, { nodeId: node.id, groupId: group.id });
   }
@@ -823,6 +828,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     ...(group ? [{ type: "add_group", group }] : []),
   ];
 
+  if (ops.length > 50) throw new Error("Use at most 50 operations per change");
   if (dryRun) {
     return {
       ok: true,
@@ -850,7 +856,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   try {
     update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvasId)}/ops`, {
       ...(baseRevision !== undefined ? { baseRevision } : {}),
-      conflictPolicy: group || referenceIds.length ? "strict" : "merge",
+      conflictPolicy: "strict",
       clientModifiedAt: now,
       ops,
     });
@@ -925,80 +931,9 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   };
 }
 
-async function addImageNode(api: ApiClient, args: string[], appBase: string): Promise<Record<string, unknown>> {
-  if (!hasFlag(args, "--yes")) {
-    throw new Error("Creating a canvas node requires explicit --yes");
-  }
-  const shouldOpen = hasFlag(args, "--open");
-  const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
-  const prompt = await readPromptContent(args) ?? "";
-  const model = getFlagValue(args, "--model");
-  const title = getFlagValue(args, "--node-title") ?? "AI 生图";
-  const requestedX = parseOptionalNumber(getFlagValue(args, "--x"), "--x");
-  const requestedY = parseOptionalNumber(getFlagValue(args, "--y"), "--y");
-  const shape = defaultShapeForNode("image");
-  const canvas = requestedX === undefined || requestedY === undefined ? await getCanvasData(api, canvasId) : undefined;
-  const position = resolveNodePosition(canvas, "image", shape, requestedX, requestedY);
-  const x = position.x;
-  const y = position.y;
-  const settings = parseSettings(getFlagValue(args, "--settings-json"));
-
-  if (model) {
-    await assertModelAvailable(api, "image", model);
-  }
-
-  const now = Date.now();
-  const node: CanvasNodeRecord = {
-    id: randomUUID(),
-    x,
-    y,
-    width: shape.width,
-    height: shape.height,
-    type: "image",
-    content: prompt,
-    title,
-    data: {
-      ...(settings ?? {}),
-      ...(settings ? { settings } : {}),
-      ...(prompt ? { prompt } : {}),
-      ...(model ? { model } : {}),
-      createdBy: "mir-cli",
-      createdAt: new Date(now).toISOString(),
-    },
-    status: "idle",
-  };
-
-  const update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvasId)}/ops`, {
-    conflictPolicy: "merge",
-    clientModifiedAt: now,
-    ops: [{ type: "add_node", node }],
-  });
-
-  if (!update.success) {
-    throw new Error(update.error ?? "Failed to apply canvas ops");
-  }
-  if (update.data?.ignored) {
-    throw new Error("Canvas update was ignored because the server has a newer version. Re-inspect the canvas and retry.");
-  }
-
-  const projectId = requireValue(update.data?.project_id, "ops response project_id");
-  const url = `${appBase}/canvas?projectId=${encodeURIComponent(projectId)}&canvasId=${encodeURIComponent(canvasId)}`;
-  return {
-    ok: true,
-    canvas_id: canvasId,
-    project_id: projectId,
-    url,
-    opened: shouldOpen,
-    node_id: node.id,
-    node_type: node.type,
-    prompt,
-    model: model ?? null,
-    revision: update.data?.revision,
-    clientModifiedAt: update.data?.clientModifiedAt,
-    generation_started: false,
-  };
+async function addImageNode(api: ApiClient, args: string[], appBase: string) {
+  return addGenericNode(api, ["--type", "image", ...args], appBase);
 }
-
 async function connectCanvasNodes(api: ApiClient, args: string[], appBase: string): Promise<Record<string, unknown>> {
   if (!hasFlag(args, "--yes")) {
     throw new Error("Creating a canvas connection requires explicit --yes");
@@ -1006,10 +941,11 @@ async function connectCanvasNodes(api: ApiClient, args: string[], appBase: strin
   const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
   const fromNode = requireValue(getFlagValue(args, "--from-node") ?? getFlagValue(args, "--from"), "--from-node");
   const toNode = requireValue(getFlagValue(args, "--to-node") ?? getFlagValue(args, "--to"), "--to-node");
+  const canvas = await getCanvasData(api, canvasId);
   const now = Date.now();
 
   const update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvasId)}/ops`, {
-    conflictPolicy: "merge",
+    conflictPolicy: "strict", baseRevision: requireCanvasRevision(canvas),
     clientModifiedAt: now,
     ops: [
       {
@@ -1084,7 +1020,7 @@ export async function updateCanvasNode(api: ApiClient, args: string[], appBase: 
   const settings = parseSettings(getFlagValue(args, "--settings-json"));
   const model = getFlagValue(args, "--model");
 
-  const nodeType = String((node as any).type || "");
+  const nodeType = (node as any).data?.videoUpscale === true && node.type === "video" ? "video-upscale" : String(node.type || "");
   assertCurrentNodeType(nodeType);
   if (
     nodeType === "v-camera"
@@ -1102,9 +1038,17 @@ export async function updateCanvasNode(api: ApiClient, args: string[], appBase: 
 
   if (model && nodeType !== "seedance2") {
     const modelTask = modelTaskForNode(nodeType);
-    if (modelTask) await assertModelAvailable(api, modelTask, model);
+    if (modelTask && nodeType !== "image") await assertModelAvailable(api, modelTask, model);
   }
   const normalizedDataPatch = normalizeNodeDataForType(nodeType, args, content ?? "", rawTitle ?? title, dataJson ?? {}, true);
+  if (nodeType === "seed-audio" || nodeType === "video-upscale" || nodeType === "image" || nodeType === "seedance2") {
+    configureExtraNode(nodeType, args, normalizedDataPatch, content, [], (node as any).data || {});
+  }
+  if (nodeType === "image") {
+    const selected = model || (node.data as any)?.model;
+    if (selected && (model || Object.keys(normalizedDataPatch).length))
+      checkImageOptions(normalizedDataPatch, await assertModelAvailable(api, "image", selected));
+  }
   if (nodeType === "seedance2" && (model || Object.keys(normalizedDataPatch).length)) {
     await validateUnifiedVideoData(api, normalizedDataPatch, model ?? firstString(normalizedDataPatch.model, (node.data as Record<string, unknown> | undefined)?.model));
   }
@@ -1153,7 +1097,7 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   const sourceNodeId = requireValue(getFlagValue(args, "--node-id") ?? getFlagValue(args, "--source-node"), "--node-id");
   const canvas = await getCanvasData(api, canvasId);
   const source = findCanvasNode(canvas, sourceNodeId) as unknown as CanvasNodeRecord;
-  assertCurrentNodeType(String(source.type));
+  assertCurrentNodeType(source.type === "video" && (source.data as any)?.videoUpscale === true ? "video-upscale" : String(source.type));
   const requestedX = parseOptionalNumber(getFlagValue(args, "--x"), "--x");
   const requestedY = parseOptionalNumber(getFlagValue(args, "--y"), "--y");
   const shape = {
@@ -1170,9 +1114,16 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   const x = position.x;
   const y = position.y;
   const title = getFlagValue(args, "--node-title") ?? String(source.title || source.type || "Node");
-  const content = getFlagValue(args, "--content") ?? getFlagValue(args, "--prompt") ?? String(source.content || "");
+  const mediaResult = source.type !== "text" && /^(?:https?:|blob:|data:|\/)/i.test(String(source.content || ""));
+  const content = getFlagValue(args, "--content") ?? getFlagValue(args, "--prompt")
+    ?? (mediaResult ? String((source.data as any)?.prompt ?? "") : String(source.content || ""));
+  if (MATERIAL_NODE_TYPES.has(source.type) && source.type !== "text" && !content)
+    throw new Error("Reuse the material node with --reference-node");
   const dataJson = parseSettings(getFlagValue(args, "--data-json")) ?? {};
   const settings = parseSettings(getFlagValue(args, "--settings-json"));
+  const clonedData = cleanClone(source.data);
+  if (source.type === "suno" && clonedData.sunoVersion)
+    Object.assign(clonedData, normalizeSunoData([], "", undefined, clonedData, true));
   const clonedNode: CanvasNodeRecord = {
     id: randomUUID(),
     x,
@@ -1183,7 +1134,7 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
     content,
     title,
     data: {
-      ...(typeof source.data === "object" && source.data ? source.data : {}),
+      ...clonedData,
       ...dataJson,
       ...(settings ? { settings } : {}),
       ...(content && !MATERIAL_NODE_TYPES.has(String(source.type)) ? { prompt: content } : {}),
@@ -1194,6 +1145,7 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
     status: defaultStatusForNode(String(source.type), content),
   };
   const ops: Array<Record<string, unknown>> = [{ type: "add_node", node: clonedNode }];
+  if (source.type === "v-camera") clonedNode.data = {};
   if (hasFlag(args, "--copy-inputs")) {
     for (const connection of canvas.connections ?? []) {
       if (
@@ -1214,102 +1166,7 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   return { ...result, source_node_id: sourceNodeId, node_id: clonedNode.id, node_type: clonedNode.type };
 }
 
-async function addReferenceImageNode(api: ApiClient, args: string[], appBase: string): Promise<Record<string, unknown>> {
-  if (!hasFlag(args, "--yes")) {
-    throw new Error("Creating a canvas node requires explicit --yes");
-  }
-  const shouldOpen = hasFlag(args, "--open");
-  const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
-  const imageUrl = requireValue(getFlagValue(args, "--url"), "--url");
-  validateCanvasAssetUrl(imageUrl);
-  const title = getFlagValue(args, "--node-title") ?? "参考图";
-  const requestedX = parseOptionalNumber(getFlagValue(args, "--x"), "--x");
-  const requestedY = parseOptionalNumber(getFlagValue(args, "--y"), "--y");
-  const connectTo = getFlagValue(args, "--connect-to");
-  const canvas = await getCanvasData(api, canvasId);
-  const existing = hasFlag(args, "--force-new") || hasFlag(args, "--duplicate")
-    ? undefined
-    : findMaterialNodeByUrl(canvas, imageUrl);
-  if (existing) {
-    const ops = connectTo && !hasConnection(canvas, String(existing.id), connectTo)
-      ? [{ type: "connect", id: randomUUID(), fromNode: String(existing.id), toNode: connectTo }]
-      : [];
-    const result = ops.length ? await applyCanvasOps(api, appBase, canvas, ops) : canvasResult(appBase, canvas);
-    return {
-      ...result,
-      node_id: String(existing.id),
-      node_type: String(existing.type || "image-item"),
-      image_url: imageUrl,
-      connected_to: connectTo ?? null,
-      reused_node: true,
-    };
-  }
-  const shape = defaultShapeForNode("image-item");
-  const position = resolveNodePosition(canvas, "image-item", shape, requestedX, requestedY);
-  const x = position.x;
-  const y = position.y;
-
-  const now = Date.now();
-  const node: CanvasNodeRecord = {
-    id: randomUUID(),
-    x,
-    y,
-    width: shape.width,
-    height: shape.height,
-    type: "image-item",
-    content: imageUrl,
-    title,
-    data: {
-      url: imageUrl,
-      kind: "image",
-      createdBy: "mir-cli",
-      createdAt: new Date(now).toISOString(),
-    },
-    status: "completed",
-  };
-  const connection = connectTo
-    ? {
-        type: "connect",
-        id: randomUUID(),
-        fromNode: node.id,
-        toNode: connectTo,
-      }
-    : undefined;
-
-  const update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvasId)}/ops`, {
-    conflictPolicy: "merge",
-    clientModifiedAt: now,
-    ops: [
-      { type: "add_node", node },
-      ...(connection ? [connection] : []),
-    ],
-  });
-
-  if (!update.success) {
-    throw new Error(update.error ?? "Failed to apply canvas ops");
-  }
-  if (update.data?.ignored) {
-    throw new Error("Canvas update was ignored because the server has a newer version. Re-inspect the canvas and retry.");
-  }
-
-  const projectId = requireValue(update.data?.project_id, "ops response project_id");
-  const url = `${appBase}/canvas?projectId=${encodeURIComponent(projectId)}&canvasId=${encodeURIComponent(canvasId)}`;
-  return {
-    ok: true,
-    canvas_id: canvasId,
-    project_id: projectId,
-    url,
-    opened: shouldOpen,
-    node_id: node.id,
-    node_type: node.type,
-    image_url: imageUrl,
-    connected_to: connectTo ?? null,
-    revision: update.data?.revision,
-    clientModifiedAt: update.data?.clientModifiedAt,
-  };
-}
-
-async function getCanvasData(api: ApiClient, canvasId: string): Promise<CanvasData> {
+export async function getCanvasData(api: ApiClient, canvasId: string): Promise<CanvasData> {
   const response = await api.getJson<GetCanvasResponse>(`/canvas/${encodeURIComponent(canvasId)}`);
   if (!response.success || !response.data) {
     throw new Error(response.error ?? "Canvas not found");
@@ -1396,7 +1253,7 @@ async function applyCanvasOps(
   const now = Date.now();
   const update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvas.id)}/ops`, {
     conflictPolicy: "strict",
-    baseRevision: canvas.revision ?? 0,
+    baseRevision: requireCanvasRevision(canvas),
     clientModifiedAt: now,
     ops,
   });
@@ -1520,24 +1377,6 @@ function rectsOverlap(
   );
 }
 
-function findMaterialNodeByUrl(canvas: CanvasData, url: string): Record<string, unknown> | undefined {
-  return (canvas.nodes ?? []).find((node) => {
-    if (!node || typeof node !== "object") return false;
-    const item = node as Record<string, unknown>;
-    if (!MATERIAL_NODE_TYPES.has(String(item.type || ""))) return false;
-    const data = item.data && typeof item.data === "object" ? item.data as Record<string, unknown> : {};
-    return String(item.content || "") === url || String(data.url || "") === url;
-  }) as Record<string, unknown> | undefined;
-}
-
-function hasConnection(canvas: CanvasData, fromNode: string, toNode: string): boolean {
-  return (canvas.connections ?? []).some((connection) => {
-    if (!connection || typeof connection !== "object") return false;
-    const item = connection as Record<string, unknown>;
-    return String(item.fromNode || "") === fromNode && String(item.toNode || "") === toNode;
-  });
-}
-
 async function assertModelAvailable(api: ApiClient, task: string, modelId: string): Promise<Record<string, unknown>> {
   const response = await api.getJson<ModelsResponse>(`/canvas/models?task=${encodeURIComponent(task)}`);
   const models = normalizeModels(response, task);
@@ -1551,16 +1390,32 @@ async function assertModelAvailable(api: ApiClient, task: string, modelId: strin
   return match;
 }
 
+function checkImageOptions(data: Record<string,unknown>, model: Record<string,unknown>) {
+  const props = (model.parameter_schema as any)?.properties || {};
+  for (const key of ["num_layers","layers","gif_size","frame_count","frame_duration_ms"]) {
+    const v = data[key];
+    if (v === undefined) continue;
+    const p = props[key];
+    if (!p || (Array.isArray(p.enum) && !p.enum.includes(v)) ||
+        (typeof v === "number" && (v < p.minimum || v > p.maximum)) ||
+        (Array.isArray(v) && (v.length < p.minItems || v.length > p.maxItems)))
+      throw new Error("Check the selected image model's " + key + " control");
+  }
+}
+
 async function validateUnifiedVideoData(api: ApiClient, data: Record<string, unknown>, selectedModel?: string): Promise<Record<string, unknown> | undefined> {
   const modelId = selectedModel ?? firstString(data.model);
   if (!modelId) return;
   const model = await assertModelAvailable(api, "video", modelId);
   const schema = model.parameter_schema as Record<string, any>;
   const hints = model.ui_hints as Record<string, unknown>;
-  const discount = isDiscountVideoModel(modelId);
+  const discount = isDiscountVideoModel(modelId) || (hints?.video_node === true && hints.seed_controls === true);
+  const current = hints?.video_node === true;
+  if (data.video_purpose && !(hints?.video_purposes as string[] | undefined)?.includes(String(data.video_purpose)))
+    throw new Error("This model does not support the selected video purpose");
   const subsidy = modelId.startsWith("megaby-video-") || modelId.startsWith("megaby-custom-") || hints?.megaby_video || schema?.x_megaby_video;
   const h3 = modelId.startsWith("runninghub-h3-");
-  if (!discount && !subsidy && !h3) throw new Error(`Model ${modelId} is not supported by the unified video node`);
+  if (!current && !discount && !subsidy && !h3) throw new Error(`Model ${modelId} is not supported by the unified video node`);
   const unsupported = discount ? ["megabyReferenceVideoMeta"] : [
     "generate_audio", "use_first_last_frames", "return_last_frame", "seed", "seedanceReferenceVideoMeta",
     ...(h3 ? ["megabyReferenceVideoMeta"] : []),
@@ -1591,6 +1446,9 @@ async function readPromptContent(args: string[]): Promise<string | undefined> {
   if (!hasFlag(args, "--prompt-file")) return inline;
   if (inline !== undefined) throw new Error("Use either --prompt-file or --prompt/--content, not both");
   const path = requireValue(getFlagValue(args, "--prompt-file"), "--prompt-file");
+  const file = await lstat(path);
+  if (!file.isFile() || file.nlink !== 1 || file.size > 256 * 1024 || !/\.(?:txt|md|srt|vtt)$/i.test(path))
+    throw new Error("Choose a regular prompt text file under 256 KiB");
   return (await readFile(path, "utf8")).replace(/^\uFEFF/, "");
 }
 
@@ -1615,11 +1473,9 @@ function normalizeModels(response: ModelsResponse, task: string): Array<Record<s
       model_id: model.id,
       display_name: model.label ?? model.name ?? model.id,
       task: model.task ?? model.model_type ?? model.type ?? task,
-      provider: model.provider,
       capabilities: model.capabilities ?? [],
       enabled: model.is_active ?? true,
       maintenance: model.maintenance ?? model.is_maintenance ?? false,
-      cost_per_unit: model.cost_per_unit,
       parameter_schema: model.paramSchema ?? model.param_schema ?? {},
       ui_hints: model.uiHints ?? model.ui_hints ?? {},
     }));
@@ -1644,13 +1500,8 @@ function validateCanvasAssetUrl(value: string): void {
   } catch {
     throw new Error("--url must be an absolute URL");
   }
-  const isLocalhost = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
-  if (parsed.protocol !== "https:" && !(isLocalhost && parsed.protocol === "http:")) {
-    throw new Error("--url must use https, except localhost development URLs");
-  }
-  if (!isAllowedHost(parsed.hostname, getAllowedDownloadHosts("https://api.miraivfx.art/api")) && !isLocalhost) {
-    throw new Error(`Image URL host is not trusted: ${parsed.hostname}`);
-  }
+  if (!["https://miraivfx.art", "https://cdn.miraivfx.art", "https://api.miraivfx.art"].includes(parsed.origin)
+      || parsed.username || parsed.password) throw new Error("Use an uploaded asset ID");
 }
 
 function looksLikeUrl(value: string): boolean {
@@ -1659,6 +1510,8 @@ function looksLikeUrl(value: string): boolean {
 
 function defaultShapeForNode(type: string): { width: number; height: number } {
   if (type === "seedance2") return { width: 420, height: 580 };
+  if (type === "seed-audio") return { width: 440, height: 620 };
+  if (type === "video") return { width: 360, height: 410 };
   if (type === "depth-map") return { width: 380, height: 520 };
   if (type === "relay") return { width: 50, height: 50 };
   if (type === "text" || type === "agent" || type === "seedance") {
@@ -2247,77 +2100,8 @@ interface ModelsResponse {
 }
 
 interface UploadResponse {
+  asset_id: string;
   filename: string;
-  original_filename?: string;
-  url: string;
-  path: string;
   size: number;
-  project_id?: string | null;
-  converted_to_jpg?: boolean;
-}
-
-interface UploadCacheEntry {
-  filename?: string;
-  original_filename?: string;
-  url: string;
-  path?: string;
-  size?: number;
-  project_id?: string | null;
-  converted_to_jpg?: boolean;
-}
-
-async function readUploadCache(hash: string, projectId: string | undefined): Promise<UploadCacheEntry | undefined> {
-  try {
-    const raw = await readFile(uploadCachePath(), "utf8");
-    const cache = JSON.parse(raw) as Record<string, UploadCacheEntry>;
-    const entry = cache[uploadCacheKey(hash, projectId)];
-    return entry?.url ? entry : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeUploadCache(hash: string, projectId: string | undefined, entry: UploadCacheEntry): Promise<void> {
-  const target = uploadCachePath();
-  let cache: Record<string, UploadCacheEntry> = {};
-  try {
-    cache = JSON.parse(await readFile(target, "utf8")) as Record<string, UploadCacheEntry>;
-  } catch {
-    cache = {};
-  }
-  cache[uploadCacheKey(hash, projectId)] = entry;
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
-}
-
-function uploadCacheKey(hash: string, projectId: string | undefined): string {
-  return `${projectId || "global"}:${hash}`;
-}
-
-function uploadCachePath(): string {
-  const base = process.env.MIRAIVFX_CONFIG_DIR || join(homedir(), ".miraivfx", "mir-cli");
-  return join(base, "upload-cache.json");
-}
-
-function getAllowedDownloadHosts(apiBase: string): string[] {
-  const configured = process.env.MIRAIVFX_DOWNLOAD_HOSTS?.split(",") ?? [];
-  let apiHost: string | undefined;
-  try {
-    apiHost = new URL(apiBase).hostname;
-  } catch {
-    apiHost = undefined;
-  }
-  const hosts = [
-    "miraivfx.art",
-    "api.miraivfx.art",
-    "cdn.miraivfx.art",
-    ...configured,
-  ];
-  if (apiHost) hosts.push(apiHost);
-  return hosts.map((host) => host.trim().toLowerCase()).filter(Boolean);
-}
-
-function isAllowedHost(hostname: string, allowedHosts: string[]): boolean {
-  const host = hostname.toLowerCase();
-  return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+  mime_type: string;
 }

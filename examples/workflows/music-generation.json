@@ -4,12 +4,6 @@
   "title": "音乐生成",
   "task": "audio",
   "intents": ["音乐生成", "歌曲", "配乐", "Suno", "music", "song"],
-  "source": {
-    "repository": "miraivfx-saas",
-    "path": "frontend/public/canvas-templates/music-generation.json",
-    "sha256": "b34396a7c4f1fe5a3b5088300c9426ee3eb80b267ac7850db120cdaef23284b1",
-    "adaptation": "保留 suno → 两个 audio 输出的原范例结构；移除歌曲、媒体、剪辑、任务、进度和完成状态，输出数量仅作示意。"
-  },
   "guidance": [
     "suno 是音乐生成节点；audio 是音频素材或结果节点，不会生成音乐；text 只适合用户需要的便签。",
     "歌词、曲名、风格直接填写在 suno，不需要为了传歌词而先创建 text 节点。",

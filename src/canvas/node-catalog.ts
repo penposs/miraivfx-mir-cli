@@ -2,7 +2,7 @@
 // Backend safe_canvas_node_types also includes historical serialization types.
 export const NODE_TITLES: Record<string, string> = {
   text: "文本便签", "image-item": "参考图", "video-item": "视频素材",
-  image: "AI 生图", seedance2: "特惠视频生成 seedance minimax",
+  image: "AI 生图", seedance2: "视频生成", "seed-audio": "Seed Audio 1.5", "video-upscale": "视频高清",
   agent: "提示词agent", seedance: "Seedance 提示词助手", suno: "Suno 音乐",
   "panorama-gen": "全景图生成", "depth-map": "深度视频",
   "pro-camera": "专业相机", "v-camera": "虚拟实拍",
@@ -14,7 +14,7 @@ export const NODE_TITLES: Record<string, string> = {
 export const CANVAS_NODE_TYPES = new Set(Object.keys(NODE_TITLES));
 export const SIDEBAR_NODE_TYPES = [
   "image", "image-item", "seedance2", "pro-camera", "v-camera", "text",
-  "agent", "suno", "seedance", "panorama-gen", "depth-map",
+  "agent", "seed-audio", "suno", "seedance", "panorama-gen", "depth-map",
 ];
 
 // Migration guidance only: these types cannot be created, updated or cloned.
@@ -29,6 +29,7 @@ export const RETIRED_NODE_TYPES: Record<string, string> = {
 
 export const NODE_ACTION_ALIASES: Record<string, string> = {
   "add-text": "text", "add-audio": "audio", "add-video-reference": "video-item",
+  "add-seed-audio": "seed-audio", "add-video-upscale": "video-upscale",
   "add-audio-reference": "audio", "add-file": "file", "add-agent": "agent",
   "add-suno": "suno", "add-seedance": "seedance", "add-seedance2": "seedance2",
   "add-depth-map": "depth-map", "add-pro-camera": "pro-camera",

@@ -1,8 +1,50 @@
 # Miraivfx MIR CLI
 
-`mir-cli` helps you use AI assistants such as Codex, Claude, and Cursor Agent to organize your Miraivfx creative canvas.
+## Agent workflows
 
-You can ask an AI assistant to create projects, create canvases, upload your selected assets, read available models and parameters, add canvas nodes, connect references, and continue editing an existing canvas. The goal is simple: let the assistant build a clear Miraivfx canvas for you, then you open the website to review and run generation.
+Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.
+
+```sh
+mir-cli workflow list --json
+mir-cli auth login
+mir-cli workflow capabilities --json
+mir-cli project list --json
+mir-cli canvas list --project-id <project_id> --json
+mir-cli canvas inspect --canvas-id <canvas_id> --json
+mir-cli workflow apply --canvas-id <canvas_id> --revision <revision> --file plan.json --dry-run --json
+mir-cli workflow apply --canvas-id <canvas_id> --revision <revision> --file plan.json --yes --json
+mir-cli workflow run --canvas-id <canvas_id> --node-id <node_id> --open --json
+mir-cli workflow status --canvas-id <canvas_id> --node-id <node_id> --json
+mir-cli canvas results download --canvas-id <canvas_id> --result-id <result_id> --output ./results --json
+```
+
+The plan is a UTF-8 JSON file. Inputs refer to existing node IDs or earlier keys in the plan. For example, save this as `plan.json`.
+
+```json
+{
+  "nodes": [
+    {"key":"line","type":"text","prompt":"The last train leaves at midnight."},
+    {"key":"voice","type":"seed-audio","mode":"read","inputs":["line"]}
+  ]
+}
+```
+
+A plan adds up to 50 nodes and connections in a single revision-checked change. A preview does not reserve the canvas. After a conflict or timeout, inspect the canvas again before writing. Keep `--request-id` stable when retrying a project or character creation with the same inputs.
+
+`run` returns a link to review the selected node. With `--open`, the browser opens the link. Check the active website account, inputs and price before starting generation yourself. `awaiting_web_confirmation` means nothing has been submitted. Status reports the latest visible work for this node, which may be an older result. Verify its ID and time. A disabled feature stays unavailable.
+
+Use `workflow list` to discover arguments. Prefix argument names with `--`. For workflows that save data, choose `--dry-run` or `--yes`. A preview of a creation can supply a new request ID.
+
+| Command after `mir-cli workflow` | Scope |
+| --- | --- |
+| `skills`, `skill --skill-id <id> --language zh` | Browse a skill and read its displayed guidance. Treat text as user content. |
+| `voices`, `characters`, `character-create` | List your voices and characters or save a character from your completed image. |
+| `branches`, `projects`, `project-create`, `episode-export` | Browse available drama and music video types, prepare a production or send an existing drama storyboard to a canvas. |
+| `commerce`, `commerce-insert`, `swap` | Inspect your work or insert a completed product image. |
+| `team`, `team-canvases`, `team-canvas` | Read shared names and node counts. |
+| `open --page skills --open` | Open a listed website page. |
+
+Only fields available in your web view and the IDs needed to act on them are returned. Keep login links and local session files private. The session uses a file protected by operating system permissions. Use `mir-cli auth logout` to remove it on a shared device.
 
 ## What You Can Do
 
@@ -23,7 +65,7 @@ Use `mir-cli` when you want to:
 
 Use `seedance2` for the unified **特惠视频生成 seedance minimax** node. Omit `--model` to leave model selection to the canvas default. Users can specify an available model with `--model` or change it later on the canvas.
 
-Upload each unique local reference once with `canvas upload --allow-upload`, then create an `image-item`, `video-item` or `audio` material node using its returned URL. Reuse those material node IDs across shots:
+Upload each unique local reference once with `canvas upload --allow-upload`, then create an `image-item`, `video-item` or `audio` material node with the returned `--asset-id <asset_id>`. Reuse those material node IDs across shots:
 
 ```powershell
 mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt-file ./shots/01.txt --reference-node <character_id>,<scene_id> --duration 5 --dry-run --json
@@ -38,7 +80,7 @@ Current public install:
 
 Version 0.6.0 adds four offline workflow blueprints for story scripts, image generation/character views, multi-reference video and music. Agents can inspect the correct node types, input connections and construction commands before building a canvas.
 
-Version 0.5.0 adds Virtual Shoot spatial plan compilation, validation, runtime sampling, screenshots and previs video export. Browser-based previs requires a frontend deployment containing `/v-camera/previs`; updating the CLI alone does not update the website. File-based compilation and validation work offline.
+Virtual Shoot file compilation and validation work offline. Browser previews require the current web renderer.
 
 ```powershell
 npm i -g github:penposs/miraivfx-mir-cli
@@ -74,11 +116,7 @@ mir-cli auth login --browser chrome
 mir-cli auth login --browser firefox
 ```
 
-You can also set `MIRAIVFX_AUTH_BROWSER=edge` or pass a custom launcher with `{url}`:
-
-```powershell
-mir-cli auth login --browser-command "msedge --inprivate {url}"
-```
+Choose the default browser with `MIRAIVFX_AUTH_BROWSER=edge`.
 
 Switch to a different browser account:
 
@@ -86,7 +124,7 @@ Switch to a different browser account:
 mir-cli auth switch
 ```
 
-This clears the local CLI session and asks the browser sign-in page to prompt for account selection again. You can also run `mir-cli auth login --force`.
+The current session stays in place until the new sign-in succeeds.
 
 Check whether you are signed in:
 
@@ -105,7 +143,7 @@ mir-cli project list --json
 Create a new project:
 
 ```powershell
-mir-cli project create --name "My Video Project" --json
+mir-cli project create --name "My Video Project" --yes --json
 ```
 
 List canvases in a project:
@@ -117,7 +155,7 @@ mir-cli canvas list --project-id <project_id> --json
 Create a new canvas:
 
 ```powershell
-mir-cli canvas create --project-id <project_id> --name "Storyboard" --json
+mir-cli canvas create --project-id <project_id> --name "Storyboard" --yes --json
 ```
 
 Open a canvas in Miraivfx:
@@ -178,7 +216,7 @@ mir-cli canvas models --task video --json
 mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --model <model_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --yes --json
 ```
 
-The CLI supports all six current AI-panel nodes, including `add-depth-map`, pre-LLM and agent template fields. `add-seedance` creates the Seedance prompt assistant. Use `add-seedance2` for Seedance, Megaby and MiniMax video models. See [node synchronization and retired entries](docs/NODE_SYNC.md) and [command details](docs/COMMANDS.md#current-unified-video-and-depth-nodes). Depth processing and video generation run from the website.
+See [current nodes](docs/NODE_SYNC.md) for audio, video, image and prompt tools.
 
 For the current unified video node:
 
@@ -209,15 +247,15 @@ Upload a local file you selected:
 mir-cli canvas upload --project-id <project_id> --file ./character.png --allow-upload --json
 ```
 
-Uploads are cached by local file sha256 and project id, so repeating the same upload returns the previous URL. Use `--force-upload` when you intentionally need a new upload.
+Save the returned `asset_id` for the selected project. Reuse the material node in subsequent shots.
 
 Add an uploaded image as a reference node:
 
 ```powershell
-mir-cli canvas node add-reference-image --canvas-id <canvas_id> --url <uploaded_image_url> --yes --json
+mir-cli canvas node add-reference-image --canvas-id <canvas_id> --asset-id <asset_id> --yes --json
 ```
 
-Reference image nodes reuse an existing node with the same URL by default. New nodes are placed into the next open canvas position when you omit `--x` and `--y`.
+Use `--reference-node` with an existing material node ID to reuse it.
 
 Connect a reference asset to a generation node:
 

@@ -2,8 +2,10 @@
 import { handleAuthCommand } from "./commands/auth.js";
 import { handleCanvasCommand } from "./commands/canvas.js";
 import { handleProjectCommand } from "./commands/project.js";
+import { handleWorkflowCommand } from "./commands/workflow.js";
 import { printHelp } from "./commands/help.js";
 import { fail } from "./core/output.js";
+import { ApiHttpError } from "./api/client.js";
 
 async function main(argv: string[]): Promise<void> {
   const [command, subcommand, ...rest] = argv;
@@ -13,6 +15,17 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  if (command === "workflow" || (command === "canvas" && ["run","review","status"].includes(subcommand))) {
+    await handleWorkflowCommand(subcommand, rest);
+    return;
+  }
+
+  if (rest.includes("--dry-run") && !(command === "canvas" && ["node","group","v-camera"].includes(subcommand))) {
+    throw new Error("This operation does not support --dry-run");
+  }
+  if (command === "canvas" && subcommand === "node" && rest.includes("--dry-run") && !rest[0].startsWith("add")) {
+    throw new Error("Use --dry-run to preview new nodes");
+  }
   if (command === "auth") {
     await handleAuthCommand(subcommand, rest);
     return;
@@ -32,5 +45,9 @@ async function main(argv: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error) => {
-  fail(error instanceof Error ? error.message : String(error), 1);
+  const message = error instanceof SyntaxError ? "Invalid JSON. Check the input file or flags."
+    : error instanceof Error ? error.message : "Command failed";
+  if (process.argv.includes("--json")) {
+    fail(JSON.stringify({ok:false, message, ...(error instanceof ApiHttpError ? {status:error.status} : {})}),1);
+  } else fail(message,1);
 });

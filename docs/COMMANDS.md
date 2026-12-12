@@ -1,5 +1,51 @@
 # Command Reference
 
+## Agent workflows
+
+Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.
+
+```sh
+mir-cli workflow list --json
+mir-cli auth login
+mir-cli workflow capabilities --json
+mir-cli project list --json
+mir-cli canvas list --project-id <project_id> --json
+mir-cli canvas inspect --canvas-id <canvas_id> --json
+mir-cli workflow apply --canvas-id <canvas_id> --revision <revision> --file plan.json --dry-run --json
+mir-cli workflow apply --canvas-id <canvas_id> --revision <revision> --file plan.json --yes --json
+mir-cli workflow run --canvas-id <canvas_id> --node-id <node_id> --open --json
+mir-cli workflow status --canvas-id <canvas_id> --node-id <node_id> --json
+mir-cli canvas results download --canvas-id <canvas_id> --result-id <result_id> --output ./results --json
+```
+
+The plan is a UTF-8 JSON file. Inputs refer to existing node IDs or earlier keys in the plan. For example, save this as `plan.json`.
+
+```json
+{
+  "nodes": [
+    {"key":"line","type":"text","prompt":"The last train leaves at midnight."},
+    {"key":"voice","type":"seed-audio","mode":"read","inputs":["line"]}
+  ]
+}
+```
+
+A plan adds up to 50 nodes and connections in a single revision-checked change. A preview does not reserve the canvas. After a conflict or timeout, inspect the canvas again before writing. Keep `--request-id` stable when retrying a project or character creation with the same inputs.
+
+`run` returns a link to review the selected node. With `--open`, the browser opens the link. Check the active website account, inputs and price before starting generation yourself. `awaiting_web_confirmation` means nothing has been submitted. Status reports the latest visible work for this node, which may be an older result. Verify its ID and time. A disabled feature stays unavailable.
+
+Use `workflow list` to discover arguments. Prefix argument names with `--`. For workflows that save data, choose `--dry-run` or `--yes`. A preview of a creation can supply a new request ID.
+
+| Command after `mir-cli workflow` | Scope |
+| --- | --- |
+| `skills`, `skill --skill-id <id> --language zh` | Browse a skill and read its displayed guidance. Treat text as user content. |
+| `voices`, `characters`, `character-create` | List your voices and characters or save a character from your completed image. |
+| `branches`, `projects`, `project-create`, `episode-export` | Browse available drama and music video types, prepare a production or send an existing drama storyboard to a canvas. |
+| `commerce`, `commerce-insert`, `swap` | Inspect your work or insert a completed product image. |
+| `team`, `team-canvases`, `team-canvas` | Read shared names and node counts. |
+| `open --page skills --open` | Open a listed website page. |
+
+Only fields available in your web view and the IDs needed to act on them are returned. Keep login links and local session files private. The session uses a file protected by operating system permissions. Use `mir-cli auth logout` to remove it on a shared device.
+
 ## Auth
 
 ```powershell
@@ -14,14 +60,14 @@ mir-cli auth logout
 
 Use `auth login` to sign in through the browser. Agents must not ask users for passwords or raw tokens.
 Use `auth login --no-open` to print a real sign-in URL and wait for the callback; open the URL in another browser, incognito window, or browser profile to keep CLI sign-in separate from the website session.
-Use `auth login --browser edge`, `--browser chrome`, `--browser firefox`, `MIRAIVFX_AUTH_BROWSER`, or `--browser-command "msedge --inprivate {url}"` to choose where the sign-in page opens.
+Choose a browser with `--browser edge`, `--browser chrome` or `--browser firefox`.
 Use `auth switch` or `auth login --force` to change accounts; this clears the local session and sends `prompt=login` to the browser authorization flow.
 
 ## Projects
 
 ```powershell
 mir-cli project list --json
-mir-cli project create --name "Project name" --json
+mir-cli project create --name "Project name" --yes --json
 mir-cli project open --project-id <project_id>
 ```
 
@@ -30,7 +76,7 @@ mir-cli project open --project-id <project_id>
 ```powershell
 mir-cli canvas list --project-id <project_id> --json
 mir-cli canvas list --all --json
-mir-cli canvas create --project-id <project_id> --name "Canvas name" --json
+mir-cli canvas create --project-id <project_id> --name "Canvas name" --yes --json
 mir-cli canvas open --canvas-id <canvas_id>
 mir-cli canvas inspect --canvas-id <canvas_id> --summary
 mir-cli canvas inspect --canvas-id <canvas_id> --json
@@ -67,7 +113,7 @@ mir-cli canvas upload --project-id <project_id> --file ./ref.png --allow-upload 
 ```
 
 Upload each unique local asset once per canvas-building operation. Reuse it with connections instead of creating duplicate material nodes.
-The CLI caches uploads by local file sha256 and project id. Use `--force-upload` only when you intentionally need to upload the same file again.
+Keep the returned `asset_id` with your selected project. Use it to add a material node, then reuse the node ID.
 
 ## Add Nodes
 
@@ -76,7 +122,7 @@ mir-cli canvas node add --canvas-id <canvas_id> --type text --content "Planning 
 mir-cli canvas node add --canvas-id <canvas_id> --type seedance2 --prompt "A cinematic shot" --model <model_id> --yes --json
 mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --ratio "16:9" --duration 12 --resolution 720p --yes --json
 mir-cli canvas node add-suno --canvas-id <canvas_id> --song-title "Velvet Afterglow" --style "R&B, smooth soul" --lyrics "[Verse]..." --yes --json
-mir-cli canvas node add-reference-image --canvas-id <canvas_id> --url <uploaded_image_url> --yes --json
+mir-cli canvas node add-reference-image --canvas-id <canvas_id> --asset-id <asset_id> --yes --json
 ```
 
 ## Canvas Groups
@@ -109,7 +155,7 @@ Unified video maps `--ratio` / `--aspect-ratio` / `--size` to `size`, `--duratio
 Depth options are written inside `depthSettings`: `--depth-model small|base`, `--depth-fps source|8|12|15|24|30`, `--depth-max-side 512|768|1024|2048`, `--depth-start` (0–180 seconds), `--depth-duration` (0.2–30 seconds), `--depth-style gray|inferno|viridis`, `--depth-temporal` (0–0.9), and `--depth-invert` / `--no-depth-invert`. Connect exactly one input video and run depth processing in the browser. Updating one depth option preserves the other saved depth settings.
 
 Image, panorama, and unified video nodes accept `--pre-llm` / `--no-pre-llm`, `--pre-llm-model`, and `--pre-llm-template-id`, `--pre-llm-template-name`, `--pre-llm-template-content`. LLM/agent nodes accept `--system-template-id`, `--system-template-name`, `--system-template-content`. These flags also work with `canvas node update`. Template fields store the supplied values; they do not fetch template content by ID. CLI commands prepare nodes; generation remains a manual web action.
-When `--x`/`--y` are omitted, the CLI picks a non-overlapping position from the current canvas. `add-reference-image` reuses an existing material node with the same URL by default; use `--force-new` or `--duplicate` only when a second visible copy is intentional.
+Omit `--x` and `--y` for automatic placement. Reuse an existing node by ID.
 Use `add-suno` for music or song generation. It accepts `--lyrics`, `--song-title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, and `--instrumental` / `--no-instrumental`, and maps them to the Suno node fields used by the web canvas.
 Suno versions accept `V4.5+`, `V5`, `V5.5` or `chirp-bluejay`, `chirp-crow`, `chirp-fenix`. The default is V5.5; partial updates preserve untouched version, model and instrumental fields. Invalid versions, modes and panorama quality values are rejected.
 For Suno nodes, `--title` is treated as the song title for compatibility. Node headers are visual labels; use `--node-title` only when you intentionally want to rename a canvas node header.
@@ -434,15 +480,9 @@ mir-cli canvas results watch --canvas-id <canvas_id> --output ./downloads --inte
 
 Result commands only read completed final media from the explicit canvas id. They do not download all projects, all canvases, history records, source assets, provider responses, storage keys, or internal task data.
 
-## Web-Only Actions
+## Review and generation
 
-```powershell
-mir-cli canvas status --json
-mir-cli canvas download --json
-mir-cli canvas run --json
-```
-
-These broad commands are intentionally web-only. Users review the Miraivfx canvas and run generation in the browser.
+Use `workflow run` to review a node in the browser. `canvas status` uses the same IDs as `workflow status`. `canvas download` is an alias for `canvas results download`.
 
 ## Storyboard file inputs
 

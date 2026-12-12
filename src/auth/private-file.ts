@@ -52,7 +52,9 @@ export async function privateDirectory(path: string): Promise<void> {
     throw new Error("CLI credential directory must be a regular private directory.");
   }
   const entries = await readdir(path);
-  if (entries.some((name) => name !== "session.json" && !/^\.session-[0-9a-f-]+\.tmp$/.test(name))) {
+  // Old clients co-located an upload index. Never read it or reuse its URLs.
+  if (entries.includes("upload-cache.json")) await assertPrivateFileTarget(join(path, "upload-cache.json"));
+  if (entries.some((name) => name !== "session.json" && name !== "upload-cache.json" && !/^\.session-[0-9a-f-]+\.tmp$/.test(name))) {
     throw new Error("MIRAIVFX_CONFIG_DIR must be a dedicated CLI credential directory; it contains unrelated files.");
   }
   await privatePermissions(path, true);

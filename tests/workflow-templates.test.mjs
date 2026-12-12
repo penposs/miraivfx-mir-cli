@@ -24,8 +24,7 @@ test("four built-in modules route each task to the right generation blueprint", 
     const template = await readWorkflowTemplate(id);
     assert.deepEqual(template.nodes.map(node => node.type), fixture.types);
     assert.deepEqual(template.connections.filter(edge => edge.phase === "setup").map(edge => [edge.fromNode, edge.toNode]), fixture.setup);
-    assert.match(template.source.sha256, /^[a-f0-9]{64}$/);
-    assert.equal(template.source.path, `frontend/public/canvas-templates/${id}.json`);
+    assert.equal(template.source, undefined);
   }
   await assert.rejects(listWorkflowTemplates("unknown"), /Invalid --task/);
 });
@@ -59,7 +58,7 @@ test("every blueprint's creation recipe works through the real CLI node builder 
     image_prompt: "A character sheet", video_prompt: "Animate the references", story_brief: "A short story", episode_request: "Write episode 1",
     song_title: "A song", music_style: "Ambient", lyrics: "[Verse]\nTest lyrics",
     video_ratio: "16:9", video_resolution: "720p", video_duration: "10",
-    ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`reference_${i + 1}_url`, `https://cdn.miraivfx.art/test/reference-${i + 1}.png`])),
+    ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`reference_${i + 1}_asset_id`, `00000000-0000-4000-a000-00000000000${i}`])),
   };
   const calls = [];
   const api = {
@@ -88,7 +87,10 @@ test("every blueprint's creation recipe works through the real CLI node builder 
       nodes.push(node);
       assert.equal(node.type, template.nodes.find(item => item.id === step.bind_node_id_as).type);
       if (step.action === "create_node") assert.notEqual(node.status, "completed");
-      else assert.match(node.content, /^https:\/\/cdn\.miraivfx\.art\/test\//);
+      else {
+        assert.equal(node.content, "");
+        assert.match(node.data.assetId, /^[a-f0-9-]{36}$/);
+      }
     }
     const generator = nodes.find(node => ["image", "agent", "suno", "seedance2"].includes(node.type));
     if (id === "character-three-view") assert.equal(generator.data.prompt, values.image_prompt);

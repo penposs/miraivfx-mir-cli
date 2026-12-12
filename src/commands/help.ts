@@ -2,16 +2,24 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
+  mir-cli workflow list --json
+  mir-cli workflow capabilities --json
+  mir-cli workflow skills --search <term> --json
+  mir-cli workflow apply --canvas-id <id> --revision <revision> --file plan.json --dry-run --json
+  mir-cli workflow run --canvas-id <id> --node-id <node_id> --open --json
+  mir-cli workflow status --canvas-id <id> --node-id <node_id> --json
+  mir-cli canvas node add-seed-audio --canvas-id <id> --mode read --prompt "Narration" --dry-run --json
+  mir-cli canvas node add-video-upscale --canvas-id <id> --reference-node <video_id> --upscaling-mode 2K --dry-run --json
   mir-cli auth status
   mir-cli auth login
   mir-cli auth login --no-open
   mir-cli auth login --browser edge
   mir-cli auth switch
   mir-cli project list --json
-  mir-cli project create --name "Project name" --json
+  mir-cli project create --name "Project name" --yes --json
   mir-cli project open --project-id <project_id>
   mir-cli canvas list --project-id <project_id> --json
-  mir-cli canvas create --project-id <project_id> --name "Canvas name" --json
+  mir-cli canvas create --project-id <project_id> --name "Canvas name" --yes --json
   mir-cli canvas open --canvas-id <canvas_id>
   mir-cli canvas node types --json
   mir-cli canvas capabilities --json
@@ -41,7 +49,7 @@ Usage:
   mir-cli canvas node connect --canvas-id <canvas_id> --from-node <asset_node_id> --to-node <generation_node_id> --yes --json
   mir-cli canvas node disconnect --canvas-id <canvas_id> --from-node <asset_node_id> --to-node <generation_node_id> --yes --json
   mir-cli canvas node add-image --canvas-id <canvas_id> --prompt "Prompt" --model <model_id> --yes --open --json
-  mir-cli canvas node add-reference-image --canvas-id <canvas_id> --url <image_url> --connect-to <node_id> --yes --json
+  mir-cli canvas node add-reference-image --canvas-id <canvas_id> --asset-id <asset_id> --connect-to <node_id> --yes --json
   mir-cli canvas v-camera capabilities --json
   mir-cli canvas v-camera create --canvas-id <canvas_id> --yes --json
   mir-cli canvas v-camera inspect --canvas-id <canvas_id> --json
