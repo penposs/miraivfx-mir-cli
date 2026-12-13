@@ -14,6 +14,18 @@
 
 用 `mir-cli workflow check --json` 查看当前账号可用功能和模型。用 `workflow upload-files` 批量上传指定资料，`workflow collect` 按所选作品编号下载，`workflow commerce-batch` 把电商成片加入画布。数字人口播支持选择人物、保存文稿，生成前由本人在网页核对。详见[命令示例](docs/COMMANDS.md#account-and-library-commands)。
 
+### 图片上传前检查
+
+先在本地查看照片将如何处理。预览不上传文件。
+
+```sh
+mir-cli canvas upload --project-id <项目ID> --file ./photo.heic --dry-run --json
+```
+
+画布、批量上传、短剧候选图和镜头参考图都会检查实际格式、像素和文件大小。合规图片保留原始字节。需要调整时，CLI 在内存中生成副本，保留原图，按比例缩放并处理照片方向和透明度。总像素上限为 3200 万，短剧图片还须在 20 MiB 内。模型可能有更严格的限制。
+
+检查 `image.source` 和 `image.output` 后，用户同意上传时将上例的 `--dry-run` 换成 `--allow-upload`。批量和短剧命令还需要 `--yes`。动图、多页图或无法安全转换的图片会返回处理建议。请保留这张素材，按提示处理副本，不要擅自跳过或替换。详见[支持的格式与出错处理](docs/COMMANDS.md#local-image-checks)。
+
 ## 账号权益与安全
 
 新版 CLI 需要站点启用账号安全接口。正常账号按对应网页功能的个人或团队权益执行。网页和 CLI 共用网站原有额度，其他设备和智能体不会增加名额。上传大小取决于入口和模型。候选图上传后，需另行选择并在网页确认才能使用。遇到限制时，请先在网站查看任务状态。
@@ -105,20 +117,14 @@ Each creation writes the video node and all incoming reference connections toget
 
 ## Install
 
-Current public install:
+Use Node.js 20.9 or later. Keep optional dependencies enabled for local image decoding.
 
 The CLI includes four offline workflow blueprints for story scripts, image generation/character views, multi-reference video and music. Agents can inspect the correct node types, input connections and construction commands before building a canvas.
 
 Virtual Shoot file compilation and validation work offline. Browser previews require the current web renderer.
 
 ```powershell
-npm i -g github:penposs/miraivfx-mir-cli
-```
-
-After the npm package is published, this shorter command will also work:
-
-```powershell
-npm i -g @miraivfx/mir-cli
+npm install -g https://github.com/penposs/miraivfx-mir-cli/releases/download/v0.11.0/miraivfx-mir-cli-0.11.0.tgz
 ```
 
 ## Sign In

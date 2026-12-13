@@ -85,7 +85,11 @@ Usage:
   mir-cli canvas v-camera camera path set --canvas-id <canvas_id> --camera "camera_a" --points-json '[{"time":8,"position":[0,1.6,6]},{"time":13,"position":[2,1.6,3],"fov":52}]' --yes --json
   mir-cli canvas v-camera shot add --canvas-id <canvas_id> --name "shot_02" --camera "camera_a" --start-time 8 --duration 5 --yes --json
   mir-cli canvas v-camera cut add --canvas-id <canvas_id> --camera "camera_a" --time 4.5 --yes --json
-  mir-cli canvas upload --project-id <project_id> --file ./ref.png --allow-upload --json
+  mir-cli canvas upload --project-id <project_id> --file ./photo.heic --dry-run --json
+  mir-cli canvas upload --project-id <project_id> --file ./photo.heic --allow-upload --json
+
+Images are checked locally. Compatible originals stay unchanged. Only an in-memory copy is converted when needed.
+Read image.source, image.output and image.reasons before upload. On failure follow next_step and keep the original.
 
 Before building a generation workflow, read canvas templates: four offline blueprints explain which nodes to use and how to connect them. Adapt their prompts and references; do not copy historical outputs.
 Canvas result commands only read completed final media from one explicit canvas. Generation submission remains a manual web action.`);

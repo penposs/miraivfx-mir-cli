@@ -107,6 +107,28 @@ mir-cli drama batch --project-id <project-id> --version <version> --target <firs
 mir-cli drama wait --project-id <project-id> --request-id <review-id> --continue-batch --timeout 1800 --json
 ```
 
+## Local image checks
+
+Use `--dry-run --json` to check the selected file locally. These previews do not contact the site.
+
+```sh
+mir-cli canvas upload --project-id <project-id> --file ./photo.heic --dry-run --json
+mir-cli workflow upload-files --project-id <project-id> --file ./photo.heic --file ./poster.tif --dry-run --json
+mir-cli drama upload --project-id <project-id> --version <version> --target <card-key> --file ./portrait.heic --dry-run --json
+mir-cli drama reference --project-id <project-id> --version <version> --target 1:SHOT --file ./portrait.heic --dry-run --json
+```
+
+| Destination | Still image formats sent | Local output limits |
+| --- | --- | --- |
+| Canvas and workflow | JPEG, PNG, WebP, single-frame GIF or AVIF | 32,000,000 pixels and 500 MiB |
+| Drama cards and shot references | JPEG, PNG or WebP | 32,000,000 pixels and 20 MiB |
+
+The CLI also reads single HEIC/HEIF images, TIFF and uncompressed 24/32-bit BMP. It checks the bytes against the extension. A corrected extension alone preserves the original bytes. For conversion it uses an in-memory copy, respects orientation and avoids cropping or enlargement. It tries lossless PNG for transparent and graphics inputs, then high-quality JPEG for opaque content or WebP with lossless alpha. It never writes over the original. Unchanged files retain their original metadata. Local decoding stops above 128 MP or 512 MiB, with a 64 MP / 64 MiB guard for HEIC. The website and selected model still decide what is allowed.
+
+Read `image.source`, `image.output`, `image.converted` and `image.reasons` (format, extension, pixels or bytes). Canvas `sha256` covers the exact upload bytes. A preview confers no permission. After explicit consent, replace `--dry-run` with `--allow-upload` for canvas or `--allow-upload --yes` for workflow and drama. The website still requires separate approval for shot binding and generation.
+
+On failure inspect `code`, `limits` and `next_step`. For a batch, `file_index` counts from one. The CLI validates the entire selection before uploading. If the site refuses a file mid-batch, check `completed`, `check_file`, and `error` before continuing. Do not resubmit completed or uncertain items. Ask which frame or page to use for an animation or multi-page file. Keep the original, prepare a separate copy locally within the user's instructions, and preview it again. Never substitute another photo or use another service.
+
 ## Account and library commands
 
 Use `mir-cli workflow check --json` to see the current account's available operations, model names and unsupported node types. Pass a previous fingerprint with `--against <fingerprint>` to detect changes to capabilities, visible model settings or nodes. Reopen current model options before choosing inputs. The check starts no paid work.

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { open, lstat, realpath, mkdtemp, writeFile } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ApiClient } from "../api/client.js";
-import { selectedMedia } from "../core/upload.js";
+import { prepareUpload, postUpload } from "../core/upload.js";
 import { loadRuntimeConfig } from "../core/config.js";
 import { openUrl } from "../core/open.js";
 import { json } from "../core/output.js";
@@ -37,7 +37,6 @@ const switches: Record<string,string[]> = {
   reference:["dry-run","allow-upload","yes","open"],
   run:["dry-run","yes","open","allow-upload"], batch:["dry-run","yes","open","wait"], wait:["continue-batch"],
 };
-const types: Record<string,string> = {".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"};
 
 function parse(action: string, args: string[]) {
   if (!Object.hasOwn(fields,action)) throw new Error("See mir-cli drama list");
@@ -229,28 +228,29 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
   const version = value("version");
   if (!/^[a-f0-9]{64}$/.test(version)) throw new Error("Use the version from drama inspect");
   if (action === "upload") {
-    const path = value("file"), target = value("target"), ext = extname(path).toLowerCase();
-    if (!Object.hasOwn(types,ext)) throw new Error("Choose a PNG, JPEG or WebP image");
-    const data = await selectedMedia(path,types[ext]);
-    if (preview) return {dry_run:true,project_url,version,target,bytes:data.size,type:types[ext]};
+    const path = value("file"), target = value("target");
+    const {file, name, image} = await prepareUpload(path,"candidate");
+    if (preview) return {dry_run:true,project_url,version,target,bytes:file.size,type:file.type,image};
     await requireDrama(api);
     const form = new FormData();
-    form.set("file",data,"candidate"+ext);
+    form.set("file",file,name);
     form.set("target",target);
     form.set("expected",version);
-    return api.postForm(base+"/image",form);
+    const result = await postUpload<{project_id:string;media_id:string}>(api,base+"/image",form,image);
+    if (!uuid.test(result?.media_id) || (result.project_id && result.project_id !== pid))
+      throw new Error("Upload not confirmed. Check the card on the website before retrying.");
+    return {...result,image};
   }
   const channel = value("channel","default");
   if (!["default","flash"].includes(channel)) throw new Error("Choose an available channel from drama inspect");
   if (action === "reference") {
-    const path = value("file"), target = value("target"), ext = extname(path).toLowerCase();
-    const formats:Record<string,string> = {...types,".mp3":"audio/mpeg",".wav":"audio/wav",
-      ".mp4":"video/mp4",".mov":"video/quicktime",".webm":"video/webm"};
-    if (!Object.hasOwn(formats,ext) || !/^[1-9]\d{0,2}:[^\x00-\x1f\x7f]+$/.test(target)
+    const path = value("file"), target = value("target");
+    if (!/^[1-9]\d{0,2}:[^\x00-\x1f\x7f]+$/.test(target)
         || target.trim()!==target || target.length>120) throw new Error("Choose a shot and a supported local reference");
-    const type = formats[ext], kind = type.split("/")[0], minutes = count("minutes",120,String(defaultReviewMinutes));
-    const data = await selectedMedia(path,type);
-    if (preview) return {dry_run:true,project_url,version,target,channel,minutes,bytes:data.size,type};
+    const minutes = count("minutes",120,String(defaultReviewMinutes));
+    const {file, name, image} = await prepareUpload(path,"reference");
+    const type = file.type, kind = type.split("/")[0];
+    if (preview) return {dry_run:true,project_url,version,target,channel,minutes,bytes:file.size,type,image};
     await requireDrama(api,true);
     const state = await inspect();
     if (state.version!==version || !state.fragments.some(f=>f.episode+":"+f.code===target))
@@ -261,18 +261,18 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
     if (typeof maximum!=="number" || used===undefined || maximum<=used)
       throw new Error("This reference is outside the selected model's limits. Review the shot on the site.");
     const form = new FormData();
-    form.set("file",data,"reference"+ext);
+    form.set("file",file,name);
     form.set("target",target);
     form.set("expected",version);
     form.set("minutes",String(minutes));
     form.set("channel",channel);
-    const review = await api.postForm<Receipt>(base+"/references",form);
+    const review = await postUpload<Receipt>(api,base+"/references",form,image);
     if (review?.project_id!==pid || !uuid.test(review.request_id) || review.step!=="add-reference"
         || review.targets?.length!==1 || review.targets[0]!==target || review.channel!==channel)
       throw new Error("Check the shot on the site before retrying");
     const review_url = project_url+"/cli-review/"+review.request_id;
     if (has("open")) await openUrl(review_url);
-    return {...review,project_url,review_url};
+    return {...review,project_url,review_url,image};
   }
   const batch = action === "batch", step = value("step",batch ? "image" : undefined), targets = flags.get("target") || [];
   if (!Object.hasOwn(steps,step) || (batch ? targets.length<2 || targets.length>20 : targets.length !== Number(Boolean(steps[step])))
@@ -356,11 +356,14 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
 
 export async function handleDramaCommand(action="",args:string[]) {
   if (["","list","--help","-h"].includes(action)) return json({fields,switches,steps,
+    images:"Use --dry-run before upload or reference. Local image conversion preserves originals. Read image.reasons and next_step on failure.",
     edit:"For edit-script, edit-card or edit-shot, use run with one --target and --file (.txt or .md). Use --allow-upload --yes to request website review.",
     reference:"Use reference for a local shot file, run --step add-reference or remove-reference with --reference for a visible ID. One review per change.",
     video:"Use video_options from inspect. Single video: --channel default|flash --duration <seconds> --aspect-ratio <ratio> --resolution <value>. Select a current clip with select-video.",
     approval:`Website only. Requests expire after ${defaultReviewMinutes} minutes by default (--minutes 1–120). Use the version from inspect. Preview create to get a request ID.`,
     batch:"Repeat --target 2–20 times. Fixed-price images require --max-credits and support --wait. With --step screenplay, storyboard or video, confirm each request on the website."});
+  if (["upload","reference"].includes(action) && args.includes("--dry-run"))
+    return json(await drama(new ApiClient({baseUrl:""}), action, args));
   const config = await loadRuntimeConfig();
   const result = await drama(new ApiClient({baseUrl:config.apiBase,token:config.token}),action,args);
   if (["batch","export"].includes(action) && result && typeof result==="object" && "status" in result

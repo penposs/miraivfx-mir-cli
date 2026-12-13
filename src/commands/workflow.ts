@@ -171,6 +171,8 @@ export async function applyPlan(api: ApiClient, cid: string, revision: number, p
 
 export async function handleWorkflowCommand(action = "", args: string[]) {
   if (["", "list", "--help", "-h"].includes(action)) return json(catalog());
+  if (action === "upload-files" && args.includes("--dry-run"))
+    return json(await workflow(new ApiClient({baseUrl:""}), action, args));
   const config = await loadRuntimeConfig();
   const api = new ApiClient({baseUrl:config.apiBase, token:config.token});
   const result = await workflow(api, action, args);

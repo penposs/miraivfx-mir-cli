@@ -3,7 +3,8 @@ import { basename, join, resolve } from "node:path";
 import { lstat, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { ApiClient } from "../api/client.js";
 import { NODE_TITLES } from "../canvas/node-catalog.js";
-import { selectedMedia } from "../core/upload.js";
+import { selectedMedia, prepareUpload, postUpload, uploadDigest, type PreparedUpload } from "../core/upload.js";
+import { ImageError } from "../core/image-advice.js";
 import { uuid } from "./review-series.js";
 
 export const selections = {
@@ -111,22 +112,40 @@ export async function library(api:ApiClient, action:keyof typeof selections,args
   const completed:Record<string,unknown>[]=[];
   if(action==="upload-files"){
     const project_id=id("project-id");
-    const files=[];
+    // Validate the full selection before the first write. Keep large batches bounded.
+    let budget = 64 * 1024 ** 2;
+    const files: { path:string; name:string; size:number; image?:PreparedUpload["image"]; blob?:Blob; digest?:string }[]=[];
     for(const path of list("file")){
-      if(!/\.(?:jpe?g|png|webp|gif|avif|mp4|mov|webm|wav|mp3|ogg|m4a|flac|srt|vtt|txt)$/i.test(path))
-        throw new Error("Choose only supported files");
-      const blob=await selectedMedia(path);
-      files.push({blob,name:basename(path),size:blob.size});
-    }
-    if(preview)return {dry_run:true,project_id,files:files.map(({name,size})=>({name,size}))};
-    for(const {blob,name,size} of files){
-      const form=new FormData();
-      form.set("file",blob,name); form.set("project_id",project_id);
       try {
-        const item=await api.postForm<{asset_id:string;size:number}>("/files/upload",form);
+        const {file,name,image}=await prepareUpload(path,"canvas");
+        const entry={path,name,size:file.size,image};
+        if(preview) files.push(entry);
+        else if(image?.converted && file.size>budget) files.push({...entry,digest:await uploadDigest(file)});
+        else {
+          if(image?.converted) budget-=file.size;
+          files.push({...entry,blob:file});
+        }
+      } catch(error) {
+        if(error instanceof ImageError) error.index=files.length+1;
+        throw error;
+      }
+    }
+    if(preview)return {dry_run:true,project_id,files:files.map(({path,name,size,image})=>({
+      name,size,image,...(name!==basename(path)?{source_name:basename(path)}:{})
+    }))};
+    for(const {path,blob,name,size,image,digest} of files){
+      try {
+        const file=blob ?? (await prepareUpload(path,"canvas")).file;
+        if (digest && await uploadDigest(file)!==digest) throw new Error("Selection changed");
+        const form=new FormData();
+        form.set("file",file,name); form.set("project_id",project_id);
+        const item=await postUpload<{asset_id:string;size:number}>(api,"/files/upload",form,image);
         if(!uuid.test(item.asset_id)||item.size!==size)throw new Error();
-        completed.push({name,size,asset_id:item.asset_id});
-      } catch {return {status:"stopped",project_id,completed,check_file:name,remaining:files.length-completed.length-1};}
+        completed.push({name,size,asset_id:item.asset_id,image,...(name!==basename(path)?{source_name:basename(path)}:{})});
+      } catch(error) {
+        return {status:"stopped",project_id,completed,check_file:basename(path),remaining:files.length-completed.length-1,
+          ...(error instanceof ImageError ? {error:{message:error.message,...error.advice(),file_index:completed.length+1}} : {})};
+      }
     }
     return {status:"completed",project_id,completed};
   }

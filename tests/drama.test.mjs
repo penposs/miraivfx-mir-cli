@@ -6,6 +6,7 @@ import {join, dirname} from "node:path";
 import {randomUUID} from "node:crypto";
 import {drama} from "../dist/commands/drama.js";
 import {ApiClient} from "../dist/api/client.js";
+import sharp from "sharp";
 
 const pid=randomUUID(), rid=randomUUID(), mid=randomUUID(), version="a".repeat(64);
 const project=["--project-id",pid], scope=[...project,"--version",version], request=[...project,"--request-id",rid];
@@ -67,7 +68,7 @@ test("drama reviews default to 120 minutes and accept shorter windows",async t=>
   await assert.rejects(drama({},"run",[...run,"--minutes","121"]),/Invalid --minutes/);
   assert.equal((await drama({},"batch",[...batch.slice(0,-1),"--dry-run"])).minutes,120);
   const file=join(await folder(t),"reference.png");
-  await writeFile(file,"fixture");
+  await sharp({create:{width:8,height:8,channels:3,background:"red"}}).png().toFile(file);
   const ref=[...scope,"--target","1:SHOT-1","--file",file,"--dry-run"];
   assert.equal((await drama({},"reference",ref)).minutes,120);
 });
@@ -107,7 +108,7 @@ test("only explicitly enabled batch wait continues and stops on uncertainty",asy
 
 test("card upload sends only the selected file and opaque project version",async t=>{
   const file=join(await folder(t),"private-name.png");
-  await writeFile(file,"fixture");
+  await sharp({create:{width:8,height:8,channels:3,background:"red"}}).png().toFile(file);
   const args=[...scope,"--file",file,"--target","A"];
   await assert.rejects(drama({},"upload",[...args,"--yes"]),/allow-upload/);
   const api={getJson:async()=>approved,postForm:async(p,body)=>{

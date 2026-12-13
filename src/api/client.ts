@@ -135,6 +135,7 @@ async function requestError(response: Response): Promise<ApiHttpError> {
   const messages: Record<number, string> = {
     401: "Session expired. Run mir-cli auth login.", 403: "This action is unavailable to this account or CLI.",
     404: "Item or workflow unavailable.", 409: "Review the current revision before writing.",
+    415: "The website could not read this file. Check its actual format or export a still JPEG or PNG for photos.",
     413: "File too large.", 422: "Check the selected inputs and model options.", 429: "Account limit reached. Check current tasks and uploads before trying again.",
     503: "Service unavailable. Check the website for the current status before trying again.",
   };

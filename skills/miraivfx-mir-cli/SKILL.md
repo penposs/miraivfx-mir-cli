@@ -15,6 +15,12 @@ description: Use mir-cli from Codex, WorkBuddy or Claude Code to prepare Miraivf
 - `workflow run --canvas-id <id> --node-id <id> --open --json` opens browser review only. Leave generation and charges to the user. Check `workflow status` with the same IDs, match the result ID and time, then use `canvas results download --canvas-id <id> --result-id <id> --output <folder> --json` when requested.
 - Team access is read-only. Use only named commands for skills, characters, drama, music video, commerce and swap. A missing capability requires a stop on that operation. Never substitute direct API requests, browser automation, account settings, source edits or deployment.
 
+## Image preflight / 图片上传
+
+- Preview the exact named file with `canvas upload`, `workflow upload-files`, `drama upload` or `drama reference` and `--dry-run --json`. Inspect `image.source`, `image.output` and `image.reasons`. The CLI handles common conversions locally. Keep the original. Upload once, only after the user allows transfer of that material. Keep all project, model, revision and website approval checks.
+- On an image error, read `code`, `limits` and `next_step`, including the nested `error` on a stopped batch. Locate the exact source using the one-based `file_index`. A failed upload is not permission to drop the photo, replace it, regenerate it, use a remote converter, or change the intended shot.
+- If an adjustment is within scope, make a new high-quality local copy from the selected original. Honor the reported byte and pixel caps and any stricter current model limits. Preserve orientation, aspect ratio, framing and transparency. For animation or multiple pages ask the user which frame to use. Preview the copy again. Obtain consent if the user's permission does not cover that copy. On ambiguous results check the site and stop. Never restart a batch or chargeable action automatically.
+
 ## One-click drama / 一键短剧
 
 - For a website drama project use `mir-cli drama list --json` and `drama options`. Use `workflow projects` to find the requested project and `drama inspect --project-id <id>` before each step. Only use the canvas template if the user wants a canvas.

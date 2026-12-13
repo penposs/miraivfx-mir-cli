@@ -7,6 +7,7 @@ import { handleWorkflowCommand } from "./commands/workflow.js";
 import { printHelp } from "./commands/help.js";
 import { fail } from "./core/output.js";
 import { ApiHttpError } from "./api/client.js";
+import { ImageError } from "./core/image-advice.js";
 
 async function main(argv: string[]): Promise<void> {
   const [command, subcommand, ...rest] = argv;
@@ -22,7 +23,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
-  if (rest.includes("--dry-run") && !(command === "canvas" && ["node","group","v-camera"].includes(subcommand))) {
+  if (rest.includes("--dry-run") && !(command === "canvas" && ["node","group","v-camera","upload"].includes(subcommand))) {
     throw new Error("This operation does not support --dry-run");
   }
   if (command === "canvas" && subcommand === "node" && rest.includes("--dry-run") && !rest[0].startsWith("add")) {
@@ -47,6 +48,11 @@ async function main(argv: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error) => {
+  if (error instanceof ImageError) {
+    return fail(process.argv.includes("--json")
+      ? JSON.stringify({ok:false,message:error.message,...error.advice()})
+      : error.describe(), 1);
+  }
   const message = error instanceof SyntaxError ? "Invalid JSON. Check the input file or flags."
     : error instanceof Error ? error.message : "Command failed";
   if (process.argv.includes("--json")) {

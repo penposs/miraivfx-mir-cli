@@ -1,9 +1,9 @@
 import { NODE_TITLES, NODE_ACTION_ALIASES, assertCurrentNodeType, assertCurrentNodeAction, nodeCatalog, currentCanvasCapabilities } from "../canvas/node-catalog.js";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { selectedMedia } from "../core/upload.js";
+import { prepareUpload, postUpload, uploadDigest } from "../core/upload.js";
 import { cleanClone, configureExtraNode, downloadName } from "../canvas/current.js";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { lstat, mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { getFlagValue, hasFlag } from "../core/args.js";
 import { ApiClient, ApiHttpError } from "../api/client.js";
@@ -15,6 +15,28 @@ import { getVCameraCapabilities } from "../v-camera/contract.js";
 import { handleLocalSceneCommand, LOCAL_SCENE_COMMANDS } from "./v-camera-scene.js";
 import { handleTemplatesCommand } from "./templates.js";
 import { isDiscountVideoModel, resolveReferenceInputs, validateVideoReferences } from "../canvas/reference-inputs.js";
+
+export async function canvasUpload(api: ApiClient, args: string[]) {
+  const preview = hasFlag(args, "--dry-run");
+  if (preview === hasFlag(args, "--allow-upload")) throw new Error("Choose --dry-run or explicit --allow-upload");
+  const filePath = requireValue(getFlagValue(args, "--file"), "--file");
+  const project_id = requireValue(getFlagValue(args, "--project-id"), "--project-id");
+  if (args.filter(arg => arg === "--file").length !== 1 || args.filter(arg => arg === "--project-id").length !== 1)
+    throw new Error("Choose one file and one project. For batches use workflow upload-files.");
+  const {file, name, image} = await prepareUpload(filePath, "canvas");
+  const sha256 = await uploadDigest(file);
+  if (preview) return {dry_run:true, project_id, filename:name, size:file.size, sha256, image};
+  const form = new FormData();
+  form.set("file", file, name);
+  form.set("project_id", project_id);
+  const response = await postUpload<UploadResponse>(api, "/files/upload", form, image);
+  if (response.size !== file.size) throw new Error("Upload size not confirmed. Check the project before retrying.");
+  return {
+    asset_id: requireValue(response.asset_id, "uploaded asset ID"),
+    filename: response.filename, mime_type: response.mime_type, size: response.size,
+    project_id, sha256, image,
+  };
+}
 
 export async function handleCanvasCommand(subcommand = "", args: string[]): Promise<void> {
   const asJson = hasFlag(args, "--json");
@@ -28,6 +50,10 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     return;
   }
   if (subcommand === "node") assertCurrentNodeAction(args[0] ?? "");
+  if (subcommand === "upload" && hasFlag(args, "--dry-run")) {
+    json(await canvasUpload(new ApiClient({baseUrl:""}), args));
+    return;
+  }
   if (subcommand === "v-camera" && args[0] === "capabilities") {
     json(getVCameraCapabilities());
     return;
@@ -112,34 +138,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
   }
 
   if (subcommand === "upload") {
-    if (!hasFlag(args, "--allow-upload")) {
-      throw new Error("Upload requires explicit --allow-upload");
-    }
-    const filePath = requireValue(getFlagValue(args, "--file"), "--file");
-    const projectId = requireValue(getFlagValue(args, "--project-id"), "--project-id");
-    if (!/\.(?:jpe?g|png|webp|gif|avif|mp4|mov|webm|wav|mp3|ogg|m4a|flac|srt|vtt|txt)$/i.test(filePath))
-      throw new Error("Choose one regular media, subtitle or text file");
-    const file = await selectedMedia(filePath);
-    const hash = createHash("sha256");
-    const reader = file.stream().getReader();
-    try {
-      for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        hash.update(chunk.value);
-      }
-    } finally { reader.releaseLock(); }
-    const fileHash = hash.digest("hex");
-    const form = new FormData();
-    form.set("file", file, basename(filePath));
-    if (projectId) form.set("project_id", projectId);
-    const response = await api.postForm<UploadResponse>("/files/upload", form);
-    const payload = {
-      asset_id: requireValue(response.asset_id, "uploaded asset ID"),
-      filename: response.filename, mime_type: response.mime_type, size: response.size,
-      project_id: projectId, sha256: fileHash,
-    };
-    json(payload);
+    json(await canvasUpload(api, args));
     return;
   }
 
