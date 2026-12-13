@@ -67,7 +67,9 @@ test("every blueprint's creation recipe works through the real CLI node builder 
       const task = new URL(`https://example.invalid${path}`).searchParams.get("task");
       assert.ok(["llm", "image", "video"].includes(task));
       const id = { image: values.image_model, llm: values.llm_model, video: values.video_model }[task];
-      return { data: [{ id, model_type: task, is_active: true }] };
+      return { data: [{ id, model_type: task, is_active: true, param_schema: {properties:{
+        duration:{enum:[10]},ratio:{enum:["16:9"]},resolution:{enum:["720p"]}
+      }} }] };
     },
     async postJson() { assert.fail("A recipe dry-run must not write or generate"); },
   };
@@ -98,7 +100,7 @@ test("every blueprint's creation recipe works through the real CLI node builder 
     if (id === "multi-reference-video") {
       assert.equal(generator.data.duration, 10);
       assert.equal(generator.data.size, "16:9");
-      assert.equal(Object.hasOwn(generator.data, "model"), false);
+      assert.equal(generator.data.model, values.video_model);
     }
     if (id === "music-generation") {
       assert.equal(generator.data.sunoLyrics, values.lyrics);
@@ -106,7 +108,7 @@ test("every blueprint's creation recipe works through the real CLI node builder 
       assert.equal(generator.data.sunoMode, "custom");
     }
   }
-  assert.equal(calls.some(path => path.endsWith("task=video")), false);
+  assert.equal(calls.filter(path => path.endsWith("task=video")).length, 1);
 });
 
 test("template guards catch wrong generators, reversed input edges and fake output setup", async () => {

@@ -16,7 +16,7 @@ function mockApi(model = {}) {
   const writes = [];
   return { state, writes,
     async getJson(path) {
-      if (path.includes("/models")) return { data: [{ id: "seedance2-standard", task: "video", param_schema: { properties: { duration: { enum: [5, 10, 15] } } }, ...model }] };
+      if (path.includes("/models")) return { data: [{ id: "seedance2-standard", task: "video", param_schema: { properties: { duration: { enum: [5, 10, 15] }, use_first_last_frames: {type:"boolean"} } }, ...model }] };
       return { success: true, data: state };
     },
     async postJson(path, body) {
@@ -72,7 +72,7 @@ test("missing, local-only, wrong-type and excessive references fail before mutat
   const api = mockApi();
   for (let i = 0; i < 10; i++) api.state.nodes.push({ id: `img${i}`, type: "image-item", content: `/uploads/${i}.png` });
   await assert.rejects(add(api, ["--model", "seedance2-standard", "--reference-node", Array.from({ length: 10 }, (_, i) => `img${i}`).join(","), "--yes"]), /at most 9/);
-  await assert.rejects(add(api, ["--reference-node", "person,sound", "--first-last-frames", "--yes"]), /First\/last-frame/);
+  await assert.rejects(add(api, ["--model","seedance2-standard","--reference-node", "person,sound", "--first-last-frames", "--yes"]), /First\/last-frame/);
   assert.equal(api.writes.length, 0);
 });
 
@@ -93,10 +93,11 @@ test("omitted model stays unset without a catalog request; explicit models are v
     assert.equal(path.includes("/models"), false);
     return originalGet(path);
   };
-  const preview = await add(api, ["--duration", "30", "--reference-node", "person,scene", "--dry-run"]);
+  await assert.rejects(add(api, ["--duration", "30", "--reference-node", "person,scene", "--dry-run"]), /Choose a website model/);
+  const preview = await add(api, ["--reference-node", "person,scene", "--dry-run"]);
   assert.equal(Object.hasOwn(preview.ops[0].node.data, "model"), false);
   api.getJson = originalGet;
-  await assert.rejects(add(api, ["--model", "seedance2-standard", "--duration", "30", "--yes"]), /Invalid duration/);
+  await assert.rejects(add(api, ["--model", "seedance2-standard", "--duration", "30", "--yes"]), /supported duration/);
   await assert.rejects(add(mockApi({ id: "other" }), ["--model", "seedance2-standard", "--yes"]), /not available/);
   const explicit = await add(api, ["--model", "seedance2-standard", "--dry-run"]);
   assert.equal(explicit.ops[0].node.data.model, "seedance2-standard");

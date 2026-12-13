@@ -9,7 +9,10 @@ function mockApi(nodes = []) {
     calls,
     async getJson(path) {
       calls.push(path);
-      if (path.includes("/models")) return { data: ["seedance2-standard", "seedance2-5-standard"].map(id => ({ id, model_type: "video", is_active: true })) };
+      if (path.includes("/models")) return { data: ["seedance2-standard", "seedance2-5-standard"].map(id => ({ id, model_type: "video", is_active: true, param_schema: { properties: {
+        ratio:{enum:["9:16","1:1"]}, duration:{type:"integer",minimum:3,maximum:30}, resolution:{enum:["1080p"]},
+        generate_audio:{type:"boolean"},use_first_last_frames:{type:"boolean"},return_last_frame:{type:"boolean"}
+      }} })) };
       return { success: true, data: { id: "canvas-1", project_id: "project-1", revision: 7, nodes, connections: [], groups: [] } };
     },
     async postJson(path, body) {
@@ -40,11 +43,12 @@ test("unified video maps current web fields and validates model availability", a
 });
 
 test("unified video keeps model-specific defaults with the web catalog", async () => {
-  const node = await create("seedance2", ["--size", "1:1", "--seconds", "10"]);
+  await assert.rejects(create("seedance2", ["--size", "1:1", "--seconds", "10"]), /Choose a website model/);
+  const node = await create("seedance2", ["--model","seedance2-standard","--size", "1:1", "--seconds", "10"]);
   assert.equal(node.data.size, "1:1");
   assert.equal(node.data.duration, 10);
   assert.equal(node.data.generate_audio, undefined);
-  assert.equal(node.data.model, undefined);
+  assert.equal(node.data.model, "seedance2-standard");
 });
 
 test("depth settings use nested web fields and reject unsupported options", async () => {
@@ -156,9 +160,9 @@ test("unified video follows model families and public schema through flags and J
   await create("seedance2", [...args, "--model", "custom-video"], api);
   await create("seedance2", [...args, "--model", "megaby-video-standard"], api);
   await assert.rejects(create("seedance2", [...args, "--model", "sora"], api), /not supported/);
-  await assert.rejects(create("seedance2", [...args, "--model", "runninghub-h3-video", "--duration", "30"], api), /parameter range/);
-  await assert.rejects(create("seedance2", [...args, "--model", "runninghub-h3-video", "--ratio", "1:1"], api), /Invalid size/);
-  await assert.rejects(create("seedance2", [...args, "--data-json", '{"model":"megaby-video-standard","generate_audio":true}'], api), /not supported/);
+  await assert.rejects(create("seedance2", [...args, "--model", "runninghub-h3-video", "--duration", "30"], api), /supported duration/);
+  await assert.rejects(create("seedance2", [...args, "--model", "runninghub-h3-video", "--ratio", "1:1"], api), /supported size/);
+  await assert.rejects(create("seedance2", [...args, "--data-json", '{"model":"megaby-video-standard","generate_audio":true}'], api), /supported generate_audio/);
   await assert.rejects(create("seedance2", [...args, "--api-key", "legacy"], api), /Legacy video option/);
   assert.equal(api.calls.some(call => typeof call === "object"), false);
 });

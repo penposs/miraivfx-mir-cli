@@ -69,7 +69,7 @@ async function check(api:ApiClient,against?:string){
   const caps=await api.getJson<{read:string[];write:string[];generation:string;account_policy:number;version:number}>("/cli/capabilities");
   if(caps.version!==1 || caps.account_policy!==1 || caps.generation!=="review_in_browser"
       || !Array.isArray(caps.read) || !Array.isArray(caps.write)) throw new Error("Unsupported site capabilities");
-  const [canvas,modelList,available]=await Promise.all([
+  const [available,canvas,modelList]=await Promise.all([
     api.getJson<{read:string[];write:string[]}>("/cli/availability"),
     api.getJson<{data:{safe_canvas_node_types:string[]}}>("/canvas/capabilities"),
     api.getJson<{data:{models:{id:string;label:string;task:string}[]}}>("/canvas/models")
