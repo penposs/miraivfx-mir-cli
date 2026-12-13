@@ -9,7 +9,7 @@ import {ApiClient} from "../dist/api/client.js";
 
 const pid=randomUUID(), rid=randomUUID(), mid=randomUUID(), version="a".repeat(64);
 const project=["--project-id",pid], scope=[...project,"--version",version], request=[...project,"--request-id",rid];
-const approved={version:1,read:["drama.v1"],write:["drama.review"]};
+const approved={version:1,account_policy:1,read:["drama.v1"],write:["drama.review"]};
 const state={project_id:pid,request_id:rid,step:"image",targets:["A","B"],submitted:0,status:"pending"};
 const view={project:{id:pid},version,artifacts:[{key:"screenplay/1",screenplay:"text"}]};
 const batch=[...scope,"--target","A","--target","B","--max-credits","10","--yes"];
@@ -58,6 +58,18 @@ test("local validation rejects unknown steps, targets, duplicate flags and direc
     ["status",[...request,"--continue-batch"]],
     ["approve",request],
   ]) await assert.rejects(drama({},action,args),e=>!(e instanceof TypeError));
+});
+
+test("drama reviews default to 120 minutes and accept shorter windows",async t=>{
+  const run=[...scope,"--step","directions","--dry-run"];
+  assert.equal((await drama({},"run",run)).minutes,120);
+  assert.equal((await drama({},"run",[...run,"--minutes","30"])).minutes,30);
+  await assert.rejects(drama({},"run",[...run,"--minutes","121"]),/Invalid --minutes/);
+  assert.equal((await drama({},"batch",[...batch.slice(0,-1),"--dry-run"])).minutes,120);
+  const file=join(await folder(t),"reference.png");
+  await writeFile(file,"fixture");
+  const ref=[...scope,"--target","1:SHOT-1","--file",file,"--dry-run"];
+  assert.equal((await drama({},"reference",ref)).minutes,120);
 });
 
 test("run returns website-only approval for one step, without calling jobs or approve",async()=>{

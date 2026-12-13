@@ -18,10 +18,25 @@ description: Use mir-cli from Codex, WorkBuddy or Claude Code to prepare Miraivf
 ## One-click drama / 一键短剧
 
 - For a website drama project use `mir-cli drama list --json` and `drama options`. Use `workflow projects` to find the requested project and `drama inspect --project-id <id>` before each step. Only use the canvas template if the user wants a canvas.
-- For local scripts or ideas, preview `drama create --title <title> --branch-id <branch> --mode script --file <selected.md> --style <style> --dry-run`. Use `--mode idea` for a concept. Get user approval to transfer the named file. Submit the same inputs with the returned `--request-id`, `--allow-upload --yes` and no preview flag. Never scan directories. Only upload user-selected candidate images to available cards.
+- For local scripts or ideas, preview `drama create --title <title> --branch-id <branch> --mode script --file <selected.md> --style <style> --dry-run`. Use `--mode idea` for a concept. Get user approval to transfer the named file. Submit the same inputs with the returned `--request-id`, `--allow-upload --yes` and no preview flag. Never scan directories. For card uploads use only user-selected candidate images and available cards. Uploading leaves the candidate unselected. Ask the user which image to use before requesting `select-image` and browser confirmation.
 - Read the page-visible results and use `drama run --project-id <id> --version <version> --step <step> --yes` with the required target. Show the review URL, scope, known charges and possible variable charges. Stop for the account holder's website confirmation. Never click, script or impersonate approval. Use `drama wait --project-id <id> --request-id <review-id>` to retrieve the new result. Share the project URL. Never treat a pending, failed, timed-out or unverified job as complete.
 - For script intake start with `normalize_screenplay`. For ideas request directions, let the user choose a candidate, then develop and confirm the plan before `screenplay`. Show each draft to the user and request `--step confirm-script --target <episode>` separately for each accepted episode. Use only confirmed scripts for assets, select approved images, generate the storyboard, then request each shot video. Return images or clips with `drama download`. For full syntax and targets see the One-click drama section of `docs/COMMANDS.md`.
+- For an edit, require `drama.edit.v1` and a fresh `drama inspect`. Use `run --step edit-script|edit-card|edit-shot` with exactly one target and one selected UTF-8 file. Preserve the rest of the episode when changing dialogue. Preview locally, obtain consent for that file and use `--allow-upload --yes --open`. The user reviews the replacement on the website. Editing a script confirms the revised episode and can invalidate later work. Do not regenerate automatically.
+- For a shot file use `drama reference` and disclose that upload precedes the website decision to bind it. Use `add-reference` with an image choice, `remove-reference` with an existing shot reference, and `select-video` with a current clip. Do not invent identifiers or send URLs.
+- Use the current account's `video_options` or `canvas models --task <task>` before specifying parameters. Check the exact model, supported duration, ratio, resolution, media types, counts and file restrictions. Follow website errors and limits. Never substitute another model, channel, fee, reference or parameter without the user's decision. Confirm the same scope in the web review. Stop on an unavailable or changed model.
+- New drama requests expire 120 minutes after creation by default. Use `--minutes` for a shorter period if requested. Check the expiry on an existing request before continuing.
 - Only the account holder can authorize a capped batch of fixed-price images. Use their exact cards, budget and time limit. Use `drama batch ... --max-credits <limit> --minutes <period> --wait --yes --open` for that invocation. Do not apply the grant to other actions.
+
+## Selected assets and compatibility
+
+- Run `workflow check --json` before planning. If the account fingerprint changes, refresh the current model choices. Do not treat a stored plan as permission.
+- Use `workflow upload-files` only with explicitly named files. Preview first. Require consent before `--allow-upload --yes`. Use `workflow collect` for selected completed canvas results and `workflow commerce-batch` to insert selected product images with the current revision. Stop on a partial result.
+- Use `workflow characters` and `workflow character` for saved roles. For a digital presenter, list people with `workflow presenter`, preview `workflow presenter-draft` with the selected person, revision and file, then ask before saving. The user starts generation on the website.
+
+## Account restrictions / 账号限制
+
+- Stop on missing account policy, denied access, capacity limits or service failure. Check existing receipts on the website before any user-directed retry. Never switch clients or identities to continue a blocked action.
+- Use the same plan, queue and model rules as the corresponding website feature. Never assume a fixed CLI allowance or a second pool of credits. Upload one named file per request. Respect account-specific restrictions, and keep approved batches within their original scope.
 
 ## Batch requests / 批量执行
 

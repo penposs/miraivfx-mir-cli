@@ -7,6 +7,7 @@ import { json } from "../core/output.js";
 import { addGenericNode, getCanvasData } from "./canvas.js";
 import { randomUUID } from "node:crypto";
 import { canvasBatch } from "./canvas-batch.js";
+import { library, selections } from "./library.js";
 import { canvasLink, uuid, nodeId as identifier } from "./review-series.js";
 
 const SITE = "https://miraivfx.art";
@@ -18,7 +19,7 @@ const PAGES = {
 const lists: Record<string,string[]> = {
   skills: ["search","limit","offset"], voices: [], characters: ["limit","cursor"],
   team: ["limit","offset"], branches: [], projects: ["limit","offset","project-id"],
-  commerce: ["limit","offset"], swap: [], capabilities: [],
+  commerce: ["limit","offset"], swap: [], presenter: [], capabilities: [],
 };
 const writes = {
   "project-create": ["projects","request-id title branch-id idea","language aspect-ratio episode-count target-seconds"],
@@ -60,6 +61,7 @@ async function link(url: URL, args: string[]) {
 
 export function catalog() {
   return {
+    selections,
     read: {...lists, skill:["skill-id","language"], "team-canvases":["project-id","offset","limit"],
       "team-canvas":["project-id","canvas-id"], status:["canvas-id","node-id"]},
     draft: Object.fromEntries(Object.entries(writes).map(([name,[,required,optional]]) =>
@@ -73,6 +75,7 @@ export function catalog() {
 
 export async function workflow(api: ApiClient, action: string, args: string[]) {
   if (action === "batch") return canvasBatch(api,args);
+  if (Object.hasOwn(selections,action)) return library(api,action as keyof typeof selections,args);
   if (Object.hasOwn(lists,action)) return api.getJson("/cli/" + action + query(args, lists[action]));
   if (action === "skill") {
     const id = value(args, "skill-id");
@@ -171,6 +174,6 @@ export async function handleWorkflowCommand(action = "", args: string[]) {
   const config = await loadRuntimeConfig();
   const api = new ApiClient({baseUrl:config.apiBase, token:config.token});
   const result = await workflow(api, action, args);
-  if (action === "batch" && (result as {status?:string}).status === "stopped") process.exitCode = 1;
+  if (result && typeof result==="object" && "status" in result && result.status==="stopped") process.exitCode = 1;
   json(result);
 }

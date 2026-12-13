@@ -100,7 +100,7 @@ test("Downloads never double the API prefix. Unrestricted servers, redirects and
   const fetch = t.mock.method(globalThis,"fetch",async(url,init) => {
     urls.push(url);
     assert.equal(init.redirect,"error");
-    return new Response(url.endsWith("/cli/capabilities") ? '{"version":1}' : "data",{headers});
+    return new Response(url.endsWith("/cli/capabilities") ? '{"version":1,"account_policy":1}' : "data",{headers});
   });
   await make().getBinary(path);
   assert.equal(urls[1],"https://api.miraivfx.art"+path);
@@ -110,6 +110,11 @@ test("Downloads never double the API prefix. Unrestricted servers, redirects and
   fetch.mock.mockImplementation(async () => new Response('{"version":1}'));
   await assert.rejects(make().postJson("/projects",{}),/restricted/);
   assert.equal(fetch.mock.callCount(),3);
+  fetch.mock.mockImplementation(async () => Response.json({version:1},{headers}));
+  await assert.rejects(make().postJson("/projects",{}),/account policy/);
+  await assert.rejects(make().postForm("/files/upload",new FormData()),/account policy/);
+  assert.equal(fetch.mock.callCount(),5);
+  assert.ok(fetch.mock.calls.slice(-2).every(call => call.arguments[0].endsWith("/cli/capabilities")));
   fetch.mock.mockImplementation(async () => new Response("private",{status:403}));
   await assert.rejects(make().getJson("/projects"),err => err.status===403 && !err.message.includes("private"));
 });

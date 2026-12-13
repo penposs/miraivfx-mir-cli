@@ -1,6 +1,7 @@
 import { NODE_TITLES, NODE_ACTION_ALIASES, assertCurrentNodeType, assertCurrentNodeAction, nodeCatalog, currentCanvasCapabilities } from "../canvas/node-catalog.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { selectedMedia } from "../core/upload.js";
 import { cleanClone, configureExtraNode, downloadName } from "../canvas/current.js";
 import { basename, join } from "node:path";
 import { lstat, mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
@@ -116,16 +117,21 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     }
     const filePath = requireValue(getFlagValue(args, "--file"), "--file");
     const projectId = requireValue(getFlagValue(args, "--project-id"), "--project-id");
-    const file = await lstat(filePath);
-    if (!file.isFile() || file.nlink !== 1 || file.size > 500 * 1024 * 1024 ||
-        !/\.(?:jpe?g|png|webp|gif|avif|mp4|mov|webm|wav|mp3|ogg|m4a|flac|srt|vtt|txt)$/i.test(filePath)
-        || /(?:^|[\\/])(?:\.miraivfx|\.ssh|\.aws|\.gnupg)(?:[\\/]|$)/i.test(filePath)) {
+    if (!/\.(?:jpe?g|png|webp|gif|avif|mp4|mov|webm|wav|mp3|ogg|m4a|flac|srt|vtt|txt)$/i.test(filePath))
       throw new Error("Choose one regular media, subtitle or text file");
-    }
-    const fileBuffer = await readFile(filePath);
-    const fileHash = createHash("sha256").update(fileBuffer).digest("hex");
+    const file = await selectedMedia(filePath);
+    const hash = createHash("sha256");
+    const reader = file.stream().getReader();
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        hash.update(chunk.value);
+      }
+    } finally { reader.releaseLock(); }
+    const fileHash = hash.digest("hex");
     const form = new FormData();
-    form.set("file", new Blob([fileBuffer]), basename(filePath));
+    form.set("file", file, basename(filePath));
     if (projectId) form.set("project_id", projectId);
     const response = await api.postForm<UploadResponse>("/files/upload", form);
     const payload = {
@@ -754,16 +760,19 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     throw new Error("Create the Virtual Shoot node first, then use 'mir-cli canvas v-camera' commands to configure it");
   }
 
+  const chosenModel = model ?? firstString(nodeData.model);
+  const controls = { ...nodeData, ...(settings ? {settings} : {}) };
   if (nodeType === "seedance2") {
-    const selected = await validateUnifiedVideoData(api, { ...nodeData, ...(model ? { model } : {}) });
+    const selected = await validateUnifiedVideoData(api, controls, chosenModel);
     if (referenceIds.length || nodeData.use_first_last_frames === true) {
       validateVideoReferences(resolveReferenceInputs(canvas?.nodes ?? [], referenceIds), nodeData, selected);
     }
+  } else if (nodeType === "image") {
+    checkImageOptions(controls, chosenModel ? await assertModelAvailable(api,"image",chosenModel) : undefined);
   } else if (model) {
     const modelTask = modelTaskForNode(nodeType);
     if (modelTask) {
-      const selected = await assertModelAvailable(api, modelTask, model);
-      if (nodeType === "image") checkImageOptions(nodeData, selected);
+      await assertModelAvailable(api, modelTask, model);
     }
   }
 
@@ -1044,13 +1053,13 @@ export async function updateCanvasNode(api: ApiClient, args: string[], appBase: 
   if (nodeType === "seed-audio" || nodeType === "video-upscale" || nodeType === "image" || nodeType === "seedance2") {
     configureExtraNode(nodeType, args, normalizedDataPatch, content, [], (node as any).data || {});
   }
-  if (nodeType === "image") {
-    const selected = model || (node.data as any)?.model;
-    if (selected && (model || Object.keys(normalizedDataPatch).length))
-      checkImageOptions(normalizedDataPatch, await assertModelAvailable(api, "image", selected));
-  }
-  if (nodeType === "seedance2" && (model || Object.keys(normalizedDataPatch).length)) {
-    await validateUnifiedVideoData(api, normalizedDataPatch, model ?? firstString(normalizedDataPatch.model, (node.data as Record<string, unknown> | undefined)?.model));
+  if ((nodeType === "image" || nodeType === "seedance2") && (settings || model || Object.keys(normalizedDataPatch).length)) {
+    const current = (node.data ?? {}) as Record<string,unknown>;
+    const selected = model ?? firstString(normalizedDataPatch.model, current.model);
+    const changes = {...(model || normalizedDataPatch.model ? current : {}), ...normalizedDataPatch, ...(settings ? {settings} : {})};
+    if (nodeType === "image")
+      checkImageOptions(changes, selected ? await assertModelAvailable(api, "image", selected) : undefined);
+    else await validateUnifiedVideoData(api, changes, selected);
   }
   if (nodeType === "depth-map" && normalizedDataPatch.depthSettings) {
     normalizedDataPatch.depthSettings = {
@@ -1390,23 +1399,43 @@ async function assertModelAvailable(api: ApiClient, task: string, modelId: strin
   return match;
 }
 
-function checkImageOptions(data: Record<string,unknown>, model: Record<string,unknown>) {
-  const props = (model.parameter_schema as any)?.properties || {};
-  for (const key of ["num_layers","layers","gif_size","frame_count","frame_duration_ms"]) {
-    const v = data[key];
-    if (v === undefined) continue;
-    const p = props[key];
-    if (!p || (Array.isArray(p.enum) && !p.enum.includes(v)) ||
-        (typeof v === "number" && (v < p.minimum || v > p.maximum)) ||
-        (Array.isArray(v) && (v.length < p.minItems || v.length > p.maxItems)))
-      throw new Error("Check the selected image model's " + key + " control");
+function checkControls(data:Record<string,unknown>, model:Record<string,unknown>|undefined, video:boolean) {
+  const props = (model?.parameter_schema as any)?.properties ?? {};
+  const ratio = video ? ["ratio","aspect_ratio","aspectRatio","size"] : ["aspect_ratio","aspectRatio","ratio"];
+  const keys = [...ratio,"resolution",...(video
+    ? ["duration","seed","generate_audio","return_last_frame","use_first_last_frames"]
+    : ["size","n","count","quality","output_format","num_layers","layers","gif_size","frame_count","frame_duration_ms"])];
+  const seen = new Map<string,unknown>();
+  for (const fields of [data, (data.settings ?? {}) as Record<string,unknown>]) {
+    for (const key of keys) {
+      if (!Object.hasOwn(fields,key)) continue;
+      if (!model) throw new Error("Choose a website model before specifying " + key);
+      const names = ratio.includes(key) ? ratio : ["n","count"].includes(key) ? ["n","count"] : [key];
+      const name = names.find(k=>Object.hasOwn(props,k));
+      const p = name && props[name], value = fields[key];
+      if (!name || !p || value == null || seen.has(name) && seen.get(name)!==value ||
+          (Array.isArray(p.enum) && !p.enum.includes(value)) ||
+          (p.type==="integer" && !Number.isSafeInteger(value)) ||
+          (p.type==="number" && !Number.isFinite(value)) ||
+          (p.type==="boolean" && typeof value!=="boolean") ||
+          (p.type==="string" && typeof value!=="string") ||
+          (typeof value==="number" && (value<p.minimum || value>p.maximum)) ||
+          (Array.isArray(value) && (value.length<p.minItems || value.length>p.maxItems)))
+        throw new Error("Choose a supported " + key + " from canvas models for this model");
+      seen.set(name,value);
+    }
   }
+}
+
+function checkImageOptions(data:Record<string,unknown>, model?:Record<string,unknown>) {
+  checkControls(data,model,false);
 }
 
 async function validateUnifiedVideoData(api: ApiClient, data: Record<string, unknown>, selectedModel?: string): Promise<Record<string, unknown> | undefined> {
   const modelId = selectedModel ?? firstString(data.model);
-  if (!modelId) return;
+  if (!modelId) { checkControls(data,undefined,true); return; }
   const model = await assertModelAvailable(api, "video", modelId);
+  checkControls(data,model,true);
   const schema = model.parameter_schema as Record<string, any>;
   const hints = model.ui_hints as Record<string, unknown>;
   const discount = isDiscountVideoModel(modelId) || (hints?.video_node === true && hints.seed_controls === true);
@@ -1422,21 +1451,6 @@ async function validateUnifiedVideoData(api: ApiClient, data: Record<string, unk
   ];
   for (const key of unsupported) {
     if (data[key] !== undefined && data[key] !== null) throw new Error(`Parameter ${key} is not supported by ${modelId}`);
-  }
-  const properties = schema?.properties;
-  if (!properties || typeof properties !== "object") return model;
-  for (const key of ["size", "resolution", "duration", "generate_audio", "seed"]) {
-    const value = data[key];
-    if (value === undefined || value === null) continue;
-    const property = key === "size" ? properties.size ?? properties.ratio : properties[key];
-    if (!property) throw new Error(`Parameter ${key} is not supported by ${modelId}`);
-    if (Array.isArray(property.enum) && !property.enum.some((item: unknown) => String(item) === String(value))) {
-      throw new Error(`Invalid ${key} for ${modelId}: expected ${property.enum.join(", ")}`);
-    }
-    if ((typeof property.minimum === "number" && Number(value) < property.minimum)
-      || (typeof property.maximum === "number" && Number(value) > property.maximum)) {
-      throw new Error(`Invalid ${key} for ${modelId}: outside the model parameter range`);
-    }
   }
   return model;
 }

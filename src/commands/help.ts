@@ -2,12 +2,24 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
+  mir-cli workflow check --json
+  mir-cli workflow presenter --json
+  mir-cli workflow upload-files --project-id <id> --file <path> --file <path> --dry-run --json
+  mir-cli workflow collect --canvas-id <id> --result-id <id> --output <folder> --dry-run --json
   mir-cli drama list --json
   mir-cli drama options --json
   mir-cli drama create --title <title> --branch-id <branch> --mode script --file script.md --dry-run --json
   mir-cli drama inspect --project-id <id> --json
   mir-cli drama run --project-id <id> --version <version> --step normalize_screenplay --yes --open --json
   mir-cli drama wait --project-id <id> --request-id <request> --json
+  mir-cli drama run --project-id <id> --version <version> --step edit-script --target 1 --file episode.md --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step edit-card --target <card> --file card.txt --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step edit-shot --target <episode:code> --file prompt.txt --dry-run --json
+  mir-cli drama reference --project-id <id> --version <version> --target <episode:code> --file reference.png --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step add-reference --target <episode:code> --reference <id> --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step remove-reference --target <episode:code> --reference <id> --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step video --target <episode:code> --channel <channel> --duration <seconds> --resolution <value> --aspect-ratio <ratio> --dry-run --json
+  mir-cli drama run --project-id <id> --version <version> --step select-video --target <clip-id> --dry-run --json
   mir-cli drama batch --project-id <id> --version <version> --step storyboard --target 1 --target 2 --dry-run --json
   mir-cli drama export --project-id <id> --version <version> --episode 1 --output ./results --dry-run --json
   mir-cli drama batch --project-id <id> --version <version> --target <card1> --target <card2> --max-credits 20 --wait --yes --open --json

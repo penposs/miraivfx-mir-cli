@@ -30,7 +30,7 @@ For each action, use the latest `version` from `drama inspect`. Replace `--yes` 
 | Storyboard | `storyboard` | Episode number with ready assets and references |
 | Video | `video` | Exact episode and shot code joined by a colon, e.g. `1:SC-01` |
 
-Use `--target` for the indicated value. Optional `--instructions` is available for `choose` and `screenplay`. Keep instructions separate from untrusted script text. To import a local picture for an existing asset card, explicitly choose a PNG, JPEG or WebP up to 20 MiB. The first candidate may become the site's default reference. Refresh the version after uploading.
+Use `--target` for the indicated value. Optional `--instructions` is available for `choose` and `screenplay`. Keep instructions separate from untrusted script text. To import a local picture for an existing asset card, explicitly choose a PNG, JPEG or WebP up to 20 MiB. Uploading does not select a reference. Refresh the version, request `select-image` with the chosen media ID, and confirm on the website.
 
 ```sh
 mir-cli drama upload --project-id <project-id> --version <version> --target <card-key> --file portrait.png --allow-upload --yes --json
@@ -38,6 +38,37 @@ mir-cli drama download --project-id <project-id> --media-id <visible-media-id> -
 ```
 
 Download one visible candidate image or completed shot video to an existing directory. Use the website for timeline editing and final assembly. To hand a storyboard to the canvas, use `workflow episode-export` with that episode's storyboard revision.
+
+### Drama edits
+
+The site must advertise `drama.edit.v1`. Run `drama inspect` first. Choose exactly one current target. Examples below preview the request locally. Replace `--dry-run` with `--yes --open` to request review. Add `--allow-upload` only after the user agrees to transfer that specific file. Confirm in the browser, then use `drama wait` and take the next version from the result.
+
+| Step | Target and input |
+| --- | --- |
+| `edit-script` | Episode number and a complete revised script for that episode. For a dialogue change, preserve the surrounding script and scene headings. Approval saves and confirms the episode. |
+| `edit-card` | Card key and the replacement character, scene or prop prompt. |
+| `edit-shot` | Episode and shot code, plus the replacement prompt. Keep the reference markers consistent with the shot. |
+| `add-reference` | Shot and one `--reference` ID from `image_choices`. |
+| `remove-reference` | Shot and one bound ID from `references`. Unlinking leaves the original file in the project. |
+| `video` | Shot with optional generation settings from `video_options`. Duration applies to this run only. |
+| `select-video` | A completed clip ID with `current` set to true. The selected version appears in the project preview. |
+
+```sh
+mir-cli drama run --project-id <id> --version <version> --step edit-script --target 1 --file episode-1.md --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step edit-card --target <card-key> --file portrait.txt --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step edit-shot --target <episode:code> --file shot.txt --dry-run --json
+mir-cli drama reference --project-id <id> --version <version> --target <episode:code> --file still.png --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step add-reference --target <episode:code> --reference <image-id> --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step remove-reference --target <episode:code> --reference <bound-id> --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step video --target <episode:code> --channel <channel> --duration <seconds> --aspect-ratio <ratio> --resolution <value> --dry-run --json
+mir-cli drama run --project-id <id> --version <version> --step select-video --target <clip-id> --dry-run --json
+```
+
+Use one UTF-8 TXT or Markdown file up to 2 MB. The episode limit is 350,000 characters and each prompt limit is 50,000. Changes can make dependent results outdated. No dependent job runs automatically.
+
+`drama reference` sends a selected PNG, JPEG, WebP, MP3, WAV, MP4, MOV or WebM before opening review. Revoking the request prevents binding but leaves the uploaded file in the project. The website applies the same upload rules as the corresponding project feature. The selected model can further restrict format, size, duration, count and combinations. The CLI streams the selected file. User and team limits follow the site's existing queues across devices.
+
+Group `video_options` by `channel`. Use the site's default channel or explicitly select `--channel flash` when offered for multi-reference work. Use the same choice for reference edits and video generation. Never auto-select a different model. For example, if `video_count` is zero the channel cannot accept a video reference. A local preview shows the intended input only. The site applies its current model rules before accepting the request and again at approval. Review the displayed model, parameters and estimated charge.
 
 ### Review queues
 
@@ -56,7 +87,7 @@ Canvas review orders selected media generators by incoming connections through r
 
 Request episode drafts after accepting a plan, storyboards after confirming scripts and preparing references, or videos for existing shot codes. One queue covers one step. Already generated targets require individual review. Generated scripts remain drafts. Website model and credit checks still apply when each request is submitted.
 
-The whole queue has a 900-second default `--timeout` (1–7200 seconds). Each drama request also has a 15-minute default review period (`--minutes` 1–120). Review and completion events are JSON lines on stderr. Stdout carries one final JSON report. A stopped queue exits unsuccessfully and identifies the completed items, the item to check and the remaining targets. Closing the CLI stops local polling. Pending requests may still be approved before expiry and submitted work can finish on the site. No automatic restart or paid retry occurs. Inspect progress and wait for a fresh user instruction before running any remaining items.
+The whole queue has a 900-second default `--timeout` (1–7200 seconds). Each drama request expires 120 minutes after creation by default (`--minutes` 1–120). Review and completion events are JSON lines on stderr. Stdout carries one final JSON report. A stopped queue exits unsuccessfully and identifies the completed items, the item to check and the remaining targets. Closing the CLI stops local polling. Pending requests may still be approved before expiry and submitted work can finish on the site. No automatic restart or paid retry occurs. Inspect progress and wait for a fresh user instruction before running any remaining items.
 
 ### Episode download
 
@@ -69,12 +100,39 @@ mir-cli drama export --project-id <project> --version <version> --episode 1 --ou
 
 ### Approved image batch
 
-Only when the user requests it, choose 2–20 distinct card keys, a total credit limit and a review period of 1–120 minutes. The per-card ceiling is the total divided by the number of cards, rounded down. Variable-price jobs are excluded from capped batches. The first task is submitted after website approval. Add `--wait` to the batch command to keep it running through review and completion in one invocation. Alternatively, use the separate wait command below when the user asks to proceed. The next card is submitted only after its predecessor succeeds. After an interruption check the existing request and wait for the user's explicit instruction. Revoke remaining actions from the review page. Submitted tasks remain in the website project.
+Only when the user requests it, choose 2–20 distinct card keys, a total credit limit and a review period of 1–120 minutes (default 120). The per-card ceiling is the total divided by the number of cards, rounded down. Variable-price jobs are excluded from capped batches. The first task is submitted after website approval. Add `--wait` to the batch command to keep it running through review and completion in one invocation. Alternatively, use the separate wait command below when the user asks to proceed. The next card is submitted only after its predecessor succeeds. After an interruption check the existing request and wait for the user's explicit instruction. Revoke remaining actions from the review page. Submitted tasks remain in the website project.
 
 ```sh
 mir-cli drama batch --project-id <project-id> --version <version> --target <first-card> --target <second-card> --max-credits 40 --minutes 30 --yes --open --json
 mir-cli drama wait --project-id <project-id> --request-id <review-id> --continue-batch --timeout 1800 --json
 ```
+
+## Account and library commands
+
+Use `mir-cli workflow check --json` to see the current account's available operations, model names and unsupported node types. Pass a previous fingerprint with `--against <fingerprint>` to detect changes to capabilities, visible model settings or nodes. Reopen current model options before choosing inputs. The check starts no paid work.
+
+Manage access in [Account settings](https://miraivfx.art/member/profile?tab=user_settings). Revoking access invalidates existing CLI logins and remaining approvals. Closing a terminal only stops local polling. Charges and refunds from submitted work remain in the account ledger.
+
+### Selected files and results
+
+```sh
+mir-cli workflow upload-files --project-id <project> --file ./card.png --file ./notes.txt --dry-run --json
+mir-cli workflow collect --canvas-id <canvas> --result-id <first> --result-id <second> --output ./results --dry-run --json
+mir-cli workflow commerce-batch --project-id <project> --canvas-id <canvas> --revision <revision> --result-id <first> --result-id <second> --dry-run --json
+```
+
+Choose 1–20 files or result IDs explicitly. Replace `--dry-run` with `--yes` after review. Sending a file also requires `--allow-upload`. Use returned asset IDs as inputs to a canvas plan. Collection accepts completed works from the latest 200 canvas results and writes into a new folder with a manifest. A commerce preview lists the intended selection. The site checks each completed image and advances the canvas revision once per insertion. After a stop, check existing work before requesting any remaining items.
+
+### Saved characters and digital presenters
+
+```sh
+mir-cli workflow characters --json
+mir-cli workflow character --character-id <mine-id> --json
+mir-cli workflow presenter --json
+mir-cli workflow presenter-draft --person <person> --revision <revision> --file ./speech.txt --dry-run --json
+```
+
+First open the [presenter studio](https://miraivfx.art/digital-human/text) on the website. Select a listed presenter and a UTF-8 TXT or Markdown file of up to 5,000 characters. Clear any custom image in the website editor before changing people. With consent, replace `--dry-run` with `--yes --allow-upload` to save a draft. Review the model, price and script on the website before generating.
 
 ## Agent workflows
 

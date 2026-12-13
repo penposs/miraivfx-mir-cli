@@ -95,7 +95,7 @@ test("episode export pins chosen versions, uses only safe filenames, and never l
   assert.ok(!(await readdir(partial.folder)).includes("manifest.json"));
 });
 const version="a".repeat(64);
-const caps={version:1,read:["canvas.status","drama.v1"],write:["drama.review"],generation:"review_in_browser"};
+const caps={version:1,account_policy:1,read:["canvas.status","drama.v1"],write:["drama.review"],generation:"review_in_browser"};
 function clock(onOpen=()=>{}) {
   let time=Date.now();
   const events=[], links=[];

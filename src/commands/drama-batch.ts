@@ -10,10 +10,15 @@ export type Workspace = {
   artifacts:Artifact[];
   jobs:Job[];
   media:Media[];
+  cards?:{key:string;prompt?:string}[];
+  image_choices?:{id:string;name:string}[];
+  references?:{id:string;target:string;media_type:string;name:string;position:number}[];
+  video_options?:{channel:string;field:string;value:string|number}[];
   fragments:{episode:number;code:string;prompt?:string}[];
 };
 export type Receipt = {
   project_id:string; request_id:string; status:string; step:string; targets:string[];
+  channel?:string; model_label?:string; duration?:number; aspect_ratio?:string; resolution?:string;
   submitted:number; jobs:Job[]; estimated_credits?:number; max_credits?:number; expires_at:string;
 };
 const ongoing = new Set(["pending","queued","running","waiting"]);
