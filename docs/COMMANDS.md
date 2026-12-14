@@ -202,6 +202,12 @@ Use `workflow list` to discover arguments. Prefix argument names with `--`. For 
 
 Only fields available in your web view and the IDs needed to act on them are returned. Keep login links and local session files private. The session uses a file protected by operating system permissions. Use `mir-cli auth logout` to remove it on a shared device.
 
+## Automatic updates
+
+Install the official package from [the CLI page](https://miraivfx.art/cli#install). Versions up to 0.11.0 need one manual migration. Use `mir-cli auth login --accept-updates` for the first sign-in or `mir-cli updates enable` for an existing login. These commands authorize mandatory signed updates before online use on this installation. Never elevate privileges to enable an update.
+
+`mir-cli updates status --json` reports local approval, the base and active versions, the last known required upgrade and whether it is pending. It does not contact the site. If verification or installation fails, no online task starts. Local help, offline previews and logout remain available. Check the official installer if permissions or dependencies change.
+
 ## Auth
 
 ```powershell
@@ -630,9 +636,14 @@ Delete only exact node ids. Agents should summarize what will be deleted before 
 
 ```powershell
 mir-cli canvas results list --canvas-id <canvas_id> --json
+mir-cli canvas results download --canvas-id <canvas_id> --result-id <result_id> --output ./downloads --json
 mir-cli canvas results download --canvas-id <canvas_id> --output ./downloads --json
 mir-cli canvas results watch --canvas-id <canvas_id> --output ./downloads --interval 15 --timeout 7200 --json
 ```
+
+One result ID selects the full set of available images from that generation, in website order. Repeat `--result-id` to select several generations. With no selection, download covers the listed results. A list limit counts generations. The watch limit `--max-downloads` counts files. Each image result lists its `output_count` and filenames. Multi-image files use a numbered suffix and retain their format. Single-image names are unchanged.
+
+`workflow collect --dry-run` reports the selected files before downloading. For canvas downloads, keep `manifest.json` next to the files. Manually running the same download again skips saved files, including a primary image downloaded by an older CLI. After a partial failure check the saved files before retrying. Use the same output folder. No generation is submitted.
 
 Result commands only read completed final media from the explicit canvas id. They do not download all projects, all canvases, history records, source assets, provider responses, storage keys, or internal task data.
 

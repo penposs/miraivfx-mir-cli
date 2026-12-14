@@ -1,61 +1,17 @@
 #!/usr/bin/env node
-import { handleDramaCommand } from "./commands/drama.js";
-import { handleAuthCommand } from "./commands/auth.js";
-import { handleCanvasCommand } from "./commands/canvas.js";
-import { handleProjectCommand } from "./commands/project.js";
-import { handleWorkflowCommand } from "./commands/workflow.js";
-import { printHelp } from "./commands/help.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fail } from "./core/output.js";
-import { ApiHttpError } from "./api/client.js";
-import { ImageError } from "./core/image-advice.js";
+import { Updates } from "./update/installer.js";
+import { launch } from "./update/launch.js";
 
-async function main(argv: string[]): Promise<void> {
-  const [command, subcommand, ...rest] = argv;
-
-  if (!command || command === "--help" || command === "-h") {
-    printHelp();
-    return;
-  }
-
-  if (command === "drama") return handleDramaCommand(subcommand, rest);
-  if (command === "workflow" || (command === "canvas" && ["run","review","status","batch"].includes(subcommand))) {
-    await handleWorkflowCommand(subcommand, rest);
-    return;
-  }
-
-  if (rest.includes("--dry-run") && !(command === "canvas" && ["node","group","v-camera","upload"].includes(subcommand))) {
-    throw new Error("This operation does not support --dry-run");
-  }
-  if (command === "canvas" && subcommand === "node" && rest.includes("--dry-run") && !rest[0].startsWith("add")) {
-    throw new Error("Use --dry-run to preview new nodes");
-  }
-  if (command === "auth") {
-    await handleAuthCommand(subcommand, rest);
-    return;
-  }
-
-  if (command === "project") {
-    await handleProjectCommand(subcommand, rest);
-    return;
-  }
-
-  if (command === "canvas") {
-    await handleCanvasCommand(subcommand, rest);
-    return;
-  }
-
-  fail(`Unknown command: ${command}`, 2);
+try {
+  const root = fileURLToPath(new URL("../",import.meta.url));
+  const pkg = JSON.parse(await readFile(join(root,"package.json"),"utf8"));
+  await launch(process.argv.slice(2),new Updates(root,pkg));
+} catch (error) {
+  const message = error instanceof Error && /^(One-time approval|Install the official|Cannot verify the latest|Required CLI update|Usage: mir-cli updates)/.test(error.message)
+    ? error.message : "CLI startup failed. Check your installation at https://miraivfx.art/cli#install.";
+  fail(process.argv.includes("--json") ? JSON.stringify({ok:false,message}) : message,1);
 }
-
-main(process.argv.slice(2)).catch((error) => {
-  if (error instanceof ImageError) {
-    return fail(process.argv.includes("--json")
-      ? JSON.stringify({ok:false,message:error.message,...error.advice()})
-      : error.describe(), 1);
-  }
-  const message = error instanceof SyntaxError ? "Invalid JSON. Check the input file or flags."
-    : error instanceof Error ? error.message : "Command failed";
-  if (process.argv.includes("--json")) {
-    fail(JSON.stringify({ok:false, message, ...(error instanceof ApiHttpError ? {status:error.status} : {})}),1);
-  } else fail(message,1);
-});

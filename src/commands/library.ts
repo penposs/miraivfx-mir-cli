@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { basename, join, resolve } from "node:path";
 import { lstat, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { ApiClient } from "../api/client.js";
+import { resultFiles, type ResultGroup } from "../canvas/result-files.js";
 import { NODE_TITLES } from "../canvas/node-catalog.js";
 import { selectedMedia, prepareUpload, postUpload, uploadDigest, type PreparedUpload } from "../core/upload.js";
 import { ImageError } from "../core/image-advice.js";
@@ -167,21 +168,21 @@ export async function library(api:ApiClient, action:keyof typeof selections,args
   const path=resolve(value("output"));
   if(!((await lstat(path)).isDirectory()) || await realpath(path)!==path || /^[\\/]{2}/.test(path))
     throw new Error("Choose an existing local directory without links");
-  const {data}=await api.getJson<{data:{canvas_id:string;results:{id:string;canvas_id:string;type:string;status:string}[]}}>(
-    "/canvas/"+canvas_id+"/results?limit=200");
-  const items=ids.map(id=>{
+  const {success,data}=await api.getJson<{success:boolean;data:{canvas_id:string;results:ResultGroup[]}}>(
+    "/canvas/"+canvas_id+"/results?limit=200&include_outputs=true");
+  const items=ids.flatMap(id=>{
     const item=data.results.find(r=>r.id===id && r.canvas_id===canvas_id);
-    if(data.canvas_id!==canvas_id || !item || !["completed","success","succeeded"].includes(item.status) ||
-       !["image","video","audio"].includes(item.type))throw new Error("Select a completed canvas result");
-    return item;
+    if(!success || data.canvas_id!==canvas_id || !item)throw new Error("Select a completed canvas result");
+    return resultFiles(canvas_id,item);
   });
-  if(preview)return {dry_run:true,canvas_id,ids};
+  if(preview)return {dry_run:true,canvas_id,ids,file_count:items.length,files:items.map(i=>i.filename)};
   const directory=await mkdtemp(join(path,"mirai-"));
   for(const item of items){
     try {
-      const filename=await api.saveCanvasMedia(canvas_id,item.id,item.type,directory);
-      completed.push({id:item.id,file:basename(filename),type:item.type});
-    } catch {return {status:"stopped",directory,completed,check_result:item.id};}
+      const filename=await api.saveCanvasMedia(canvas_id,item.id,item.type,directory,item);
+      completed.push({id:item.id,file:basename(filename),type:item.type,output_id:item.output_id,
+        output_index:item.output_index,output_count:item.output_count});
+    } catch {return {status:"stopped",directory,completed,check_result:item.id,check_output:item.output_index};}
   }
   await writeFile(join(directory,"manifest.json"),JSON.stringify({canvas_id,completed},null,2),{flag:"wx",mode:0o600});
   return {status:"completed",directory,completed};

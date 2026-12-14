@@ -41,13 +41,23 @@ See [batch examples](docs/COMMANDS.md#review-queues) for the available approval 
 
 Use [the drama commands](docs/COMMANDS.md#one-click-drama) to import a script, request a step for website approval, retrieve results and continue the same production online.
 
+## 一次下载同一结果的全部图片
+
+用 `mir-cli canvas results list --canvas-id <画布ID> --json` 查看结果。一次生成无论返回几张图，只需选择一次结果编号。
+
+```sh
+mir-cli canvas results download --canvas-id <画布ID> --result-id <结果ID> --output ./results --json
+```
+
+多图按网页顺序分别保存为 `结果ID-01.png`、`结果ID-02.webp` 等，保留原格式。已有主图及下载记录时，手动再次执行只补缺少的文件。下载不会重新生成。
+
 ## Agent workflows
 
 Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.
 
 ```sh
 mir-cli workflow list --json
-mir-cli auth login
+mir-cli auth login --accept-updates
 mir-cli workflow capabilities --json
 mir-cli project list --json
 mir-cli canvas list --project-id <project_id> --json
@@ -123,17 +133,21 @@ The CLI includes four offline workflow blueprints for story scripts, image gener
 
 Virtual Shoot file compilation and validation work offline. Browser previews require the current web renderer.
 
-```powershell
-npm install -g https://github.com/penposs/miraivfx-mir-cli/releases/download/v0.11.0/miraivfx-mir-cli-0.11.0.tgz
-```
+Use the current GitHub package shown on the [official installation page](https://miraivfx.art/cli#install). Install in a private, writable user location. Versions through 0.11.0 need one manual upgrade.
+
+首次授权后，CLI 在联网操作开始前自动安装已验签的正式版，不再逐次询问。已有登录状态可以用 `mir-cli updates enable` 启用。更新失败时停止联网操作，保留原安装和登录状态。已有任务不会自动重提。
 
 ## Sign In
 
+The first login below authorizes automatic updates of this CLI for your user. Signed releases are required before online commands. No additional confirmation is needed for each update. You still approve website actions separately. For later logins use `mir-cli auth login`.
+
 ```powershell
-mir-cli auth login
+mir-cli auth login --accept-updates
 ```
 
 This opens a browser window. Sign in with your Miraivfx account, then return to your terminal or AI assistant.
+
+Already signed in? Use `mir-cli updates enable` once. Check the locally verified version with `mir-cli updates status --json`. If an update fails, check connectivity and installation permissions. Use the official installation page to repair an incompatible installation. Help, local previews and logout remain available offline.
 
 Keep CLI sign-in separate from your everyday website browser:
 

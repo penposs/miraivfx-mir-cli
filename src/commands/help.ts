@@ -2,10 +2,14 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
+  mir-cli auth login --accept-updates  (first sign-in, automatic signed updates before online use)
+  mir-cli updates enable             (one-time approval for existing installations)
+  mir-cli updates status --json
   mir-cli workflow check --json
   mir-cli workflow presenter --json
   mir-cli workflow upload-files --project-id <id> --file <path> --file <path> --dry-run --json
   mir-cli workflow collect --canvas-id <id> --result-id <id> --output <folder> --dry-run --json
+  mir-cli canvas results download --canvas-id <id> --result-id <id> --output <folder> --json  (all images from that result)
   mir-cli drama list --json
   mir-cli drama options --json
   mir-cli drama create --title <title> --branch-id <branch> --mode script --file script.md --dry-run --json

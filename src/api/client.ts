@@ -2,6 +2,7 @@ import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { downloadName } from "../canvas/current.js";
+import { resultFilename, resultId, type Selection } from "../canvas/result-files.js";
 
 export interface ApiClientOptions {
   baseUrl: string;
@@ -62,20 +63,37 @@ export class ApiClient {
     return await (await this.request(path, { method: "POST", body })).json() as T;
   }
 
-  async getBinary(path: string): Promise<{ data: Uint8Array; headers: Headers }> {
+  private async canvasFile(path:string, selection?:Selection) {
     const route = path.replace(/^\/api\//, "/");
     if (!/^\/canvas\/[a-f\d-]{36}\/results\/[a-f\d-]{36}\/download$/i.test(route))
       throw new Error("Not a canvas result");
-    const response = await this.request(route);
-    return { data: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
+    const ref=selection?.output_id;
+    if (ref!==undefined && !resultId.test(ref)) throw new Error("Invalid image selection");
+    const response = await this.request(route + (ref ? "?output_id="+ref : ""));
+    if (response.status!==200 || !response.body || ref && (
+      response.headers.get("x-mirai-cli-output")!==ref ||
+      response.headers.get("content-type")?.split(";")[0]!==selection?.mime_type)) {
+      await response.body?.cancel();
+      throw new Error("The selected image was not confirmed by the site");
+    }
+    return response;
   }
 
-  async saveCanvasMedia(canvas:string, id:string, type:string, directory:string):Promise<string> {
+  async getBinary(path: string, selection?:Selection): Promise<{ data: Uint8Array; headers: Headers }> {
+    const response = await this.canvasFile(path,selection);
+    const data = new Uint8Array(await response.arrayBuffer());
+    const length=response.headers.get("content-length");
+    if (!data.length || length && !response.headers.get("content-encoding") && Number(length)!==data.length)
+      throw new Error("Incomplete download");
+    return { data, headers: response.headers };
+  }
+
+  async saveCanvasMedia(canvas:string, id:string, type:string, directory:string, selection?:Selection):Promise<string> {
     const ref=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
     if(!ref.test(canvas)||!ref.test(id)||!["image","audio","video"].includes(type))throw new Error("Invalid selection");
-    const response=await this.request("/canvas/"+canvas+"/results/"+id+"/download");
+    const response=await this.canvasFile("/canvas/"+canvas+"/results/"+id+"/download",selection);
     const mime=response.headers.get("content-type")?.split(";")[0] || "";
-    const filename=downloadName(id,mime);
+    const filename=selection ? resultFilename(id,{...selection,mime_type:mime}) : downloadName(id,mime);
     if(response.status!==200 || !response.body || !mime.startsWith(type+"/") || filename.endsWith(".bin"))
       throw new Error("Unexpected result");
     return this.saveStream(response,join(directory,filename));

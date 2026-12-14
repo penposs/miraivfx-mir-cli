@@ -2,7 +2,8 @@ import { NODE_TITLES, NODE_ACTION_ALIASES, assertCurrentNodeType, assertCurrentN
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { prepareUpload, postUpload, uploadDigest } from "../core/upload.js";
-import { cleanClone, configureExtraNode, downloadName } from "../canvas/current.js";
+import { cleanClone, configureExtraNode } from "../canvas/current.js";
+import { fileKey, resultFiles, resultId as validResultId, type ResultGroup, type Selection } from "../canvas/result-files.js";
 import { join } from "node:path";
 import { lstat, mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { getFlagValue, hasFlag } from "../core/args.js";
@@ -344,27 +345,35 @@ async function listCanvasResults(api: ApiClient, args: string[]): Promise<Canvas
   if (!Number.isInteger(Number(limit)) || Number(limit) < 1 || Number(limit) > 200)
     throw new Error("Choose a result limit from 1 to 200");
   const response = await api.getJson<CanvasResultsResponse>(
-    `/canvas/${encodeURIComponent(canvasId)}/results?limit=${encodeURIComponent(limit)}`,
+    `/canvas/${encodeURIComponent(canvasId)}/results?limit=${encodeURIComponent(limit)}&include_outputs=true`,
   );
   if (!response.success || !response.data) {
     throw new Error(response.error ?? "Failed to list canvas results");
   }
   if (response.data.canvas_id !== canvasId) throw new Error("Unexpected canvas");
-  for (const r of response.data.results) r.filename = downloadName(r.id, r.mime_type);
+  for (const r of response.data.results) {
+    const files = resultFiles(canvasId,r);
+    r.filename = files[0].filename;
+    r.filenames = files.map(file=>file.filename);
+  }
   return response.data;
 }
 
-async function downloadCanvasResults(api: ApiClient, args: string[]): Promise<CanvasResultsDownloadPayload> {
+function selectedResults(args:string[]) {
+  const ids = args.flatMap((arg,i)=>arg==="--result-id" ? [args[i+1]] : []);
+  if (args.some(arg=>arg.startsWith("--result-id=")) || ids.some(id=>!id || !validResultId.test(id)))
+    throw new Error("Use --result-id followed by a canvas result ID");
+  return new Set(ids.map(id=>id.toLowerCase()));
+}
+
+export async function downloadCanvasResults(api: ApiClient, args: string[]): Promise<CanvasResultsDownloadPayload> {
   const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
-  const resultId = getFlagValue(args, "--result-id");
+  const ids = selectedResults(args);
   const outputDir = getFlagValue(args, "--output") ?? join(process.cwd(), "miraivfx-results", canvasId);
   const resultsPayload = await listCanvasResults(api, ["--canvas-id", canvasId, "--limit", getFlagValue(args, "--limit") ?? "100"]);
-  const targets = resultId
-    ? resultsPayload.results.filter((item) => item.id === resultId)
-    : resultsPayload.results;
-  if (resultId && targets.length === 0) {
-    throw new Error(`Result not found in canvas ${canvasId}: ${resultId}`);
-  }
+  const groups = resultsPayload.results.filter(r=>!ids.size || ids.has(r.id));
+  if (ids.size && groups.length!==ids.size) throw new Error("Selected result not found in this canvas");
+  const targets = groups.flatMap(group=>resultFiles(canvasId,group));
   const downloaded = await downloadResultItems(api, canvasId, outputDir, targets, hasFlag(args, "--overwrite"));
   return {
     ok: true,
@@ -372,11 +381,12 @@ async function downloadCanvasResults(api: ApiClient, args: string[]): Promise<Ca
     output_dir: outputDir,
     downloaded,
     skipped: targets.length - downloaded.length,
-    result_count: resultsPayload.results.length,
+    result_count: groups.length,
+    file_count: targets.length,
   };
 }
 
-async function watchCanvasResults(api: ApiClient, args: string[]): Promise<CanvasResultsDownloadPayload> {
+export async function watchCanvasResults(api: ApiClient, args: string[]): Promise<CanvasResultsDownloadPayload> {
   const canvasId = requireValue(getFlagValue(args, "--canvas-id"), "--canvas-id");
   const outputDir = getFlagValue(args, "--output") ?? join(process.cwd(), "miraivfx-results", canvasId);
   const intervalMs = Math.max(5, Number(getFlagValue(args, "--interval") ?? "15")) * 1000;
@@ -388,17 +398,20 @@ async function watchCanvasResults(api: ApiClient, args: string[]): Promise<Canva
   const overwrite = hasFlag(args, "--overwrite");
   const startedAt = Date.now();
   const downloaded: DownloadedResult[] = [];
-  const seen = new Set((await readResultsManifest(outputDir)).results.map((item) => item.id));
+  const ids = selectedResults(args);
+  const seen = new Set((await readResultsManifest(outputDir)).results.map(fileKey));
 
   while (Date.now() - startedAt <= timeoutMs && downloaded.length < maxDownloads) {
-    const payload = await listCanvasResults(api, ["--canvas-id", canvasId, "--limit", String(maxDownloads)]);
-    const targets = payload.results.filter((item) => !seen.has(item.id)).slice(0, maxDownloads - downloaded.length);
+    const payload = await listCanvasResults(api, ["--canvas-id", canvasId, "--limit", "200"]);
+    const groups = payload.results.filter(r=>!ids.size || ids.has(r.id));
+    const targets = groups.flatMap(group=>resultFiles(canvasId,group))
+      .filter(item=>!seen.has(fileKey(item))).slice(0, maxDownloads - downloaded.length);
     const batch = await downloadResultItems(api, canvasId, outputDir, targets, overwrite);
     for (const item of batch) {
       downloaded.push(item);
-      seen.add(item.id);
+      seen.add(fileKey(item));
     }
-    if (hasFlag(args, "--once")) break;
+    if (hasFlag(args, "--once") || (ids.size && groups.length===ids.size)) break;
     if (downloaded.length >= maxDownloads) break;
     await delay(intervalMs);
   }
@@ -409,7 +422,8 @@ async function watchCanvasResults(api: ApiClient, args: string[]): Promise<Canva
     output_dir: outputDir,
     downloaded,
     skipped: 0,
-    result_count: downloaded.length,
+    result_count: new Set(downloaded.map(item=>item.id)).size,
+    file_count: downloaded.length,
   };
 }
 
@@ -417,27 +431,34 @@ async function downloadResultItems(
   api: ApiClient,
   canvasId: string,
   outputDir: string,
-  results: CanvasResultItem[],
+  results: (ResultGroup & Selection & {node_id?:string|null; filename:string})[],
   overwrite: boolean,
 ): Promise<DownloadedResult[]> {
   await mkdir(outputDir, { recursive: true });
   const manifest = await readResultsManifest(outputDir);
   const downloaded: DownloadedResult[] = [];
-  const existingIds = new Set(manifest.results.map((item) => item.id));
+  const existingIds = new Set(manifest.results.map(fileKey));
 
   for (const result of results) {
-    if (!overwrite && existingIds.has(result.id)) {
+    if (!overwrite && existingIds.has(fileKey(result))) {
       continue;
     }
     if (result.canvas_id !== canvasId || result.download_url !== "/api/canvas/" + canvasId + "/results/" + result.id + "/download")
       throw new Error("Result does not belong to the selected canvas");
-    const filename = uniqueFilename(outputDir, downloadName(result.id, result.mime_type), overwrite);
-    const response = await api.getBinary(result.download_url);
+    const filename = uniqueFilename(outputDir, result.filename, overwrite);
+    const response = await api.getBinary(result.download_url,result).catch((error:unknown)=>{
+      if (result.output_count===1) throw error;
+      const detail = error instanceof Error ? error.message : "Download failed";
+      throw new Error(`Result ${result.id}, image ${result.output_index}/${result.output_count}: ${detail}. Saved files were kept.`);
+    });
     const target = join(outputDir, filename);
     if (!(response.headers.get("content-type") || "").startsWith(result.type + "/")) throw new Error("Unexpected media type");
     await writeResult(target, response.data, overwrite);
     const item = {
       id: result.id,
+      output_id: result.output_id,
+      output_index: result.output_index,
+      output_count: result.output_count,
       canvas_id: result.canvas_id,
       node_id: result.node_id ?? null,
       type: result.type,
@@ -447,9 +468,9 @@ async function downloadResultItems(
       downloaded_at: new Date().toISOString(),
     };
     downloaded.push(item);
-    manifest.results = manifest.results.filter((entry) => entry.id !== result.id);
+    manifest.results = manifest.results.filter((entry) => fileKey(entry) !== fileKey(result));
     manifest.results.push(item);
-    existingIds.add(result.id);
+    existingIds.add(fileKey(result));
     await writeResultsManifest(outputDir, manifest);
   }
 
@@ -463,7 +484,17 @@ async function readResultsManifest(outputDir: string): Promise<ResultsManifest> 
     if (!info.isFile() || info.nlink !== 1 || info.size > 16 * 1024 * 1024) throw new Error();
     const parsed = JSON.parse(await readFile(path, "utf8")) as Partial<ResultsManifest>;
     if (parsed.schema !== "miraivfx-cli-results-v1" || !Array.isArray(parsed.results)) throw new Error();
-    return { schema: parsed.schema, results: parsed.results };
+    // Only trust a receipt while its ordinary file still exists at the recorded size.
+    const results: DownloadedResult[] = [];
+    for (const item of parsed.results) {
+      if (!validResultId.test(item.id) || typeof item.filename!=="string" || !item.filename.startsWith(item.id)
+          || !/^[a-f0-9-]{36}(-\d+)*\.[a-z0-9]+$/i.test(item.filename)) continue;
+      const file = await lstat(join(outputDir,item.filename)).catch((err:NodeJS.ErrnoException)=>{
+        if (err.code!=="ENOENT") throw err;
+      });
+      if (file && file.isFile() && file.size>0 && file.size===item.bytes) results.push(item);
+    }
+    return { schema: parsed.schema, results };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT")
       throw new Error("Choose another output directory. Existing manifest.json is not a valid result index.");
@@ -479,7 +510,7 @@ async function writeResultsManifest(outputDir: string, manifest: ResultsManifest
 function formatCanvasResults(results: CanvasResultItem[]): string {
   if (!results.length) return "No completed downloadable results found for this canvas.";
   return results
-    .map((item) => `${item.id}\t${item.type}\t${item.node_title ?? item.node_id ?? "-"}\t${item.filename}`)
+    .map((item) => `${item.id}\t${item.type}\t${item.node_title ?? item.node_id ?? "-"}\t${item.filenames.join(", ")}`)
     .join("\n");
 }
 
@@ -1957,21 +1988,19 @@ interface CanvasResultsPayload {
   results: CanvasResultItem[];
 }
 
-interface CanvasResultItem {
-  id: string;
-  canvas_id: string;
+interface CanvasResultItem extends ResultGroup {
+  filenames: string[];
   node_id?: string | null;
   node_title?: string | null;
-  type: string;
-  status: string;
   filename: string;
-  mime_type: string;
   created_at?: string | null;
   completed_at?: string | null;
-  download_url: string;
 }
 
 interface DownloadedResult {
+  output_id?: string;
+  output_index?: number;
+  output_count?: number;
   id: string;
   canvas_id: string;
   node_id: string | null;
@@ -1989,6 +2018,7 @@ interface ResultsManifest {
 
 interface CanvasResultsDownloadPayload {
   ok: true;
+  file_count?: number;
   canvas_id: string;
   output_dir: string;
   downloaded: DownloadedResult[];

@@ -5,6 +5,7 @@ runs/
 .env.*
 !.env.example
 .mir-cli/
+.mir-versions/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
