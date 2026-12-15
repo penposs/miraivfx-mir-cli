@@ -17,7 +17,7 @@ try {
     }
     if ($Action -eq 'sign') {
         $data=[Convert]::FromBase64String([Console]::ReadLine())
-        if ($data.Length -gt 4096 -or ![Text.Encoding]::UTF8.GetString($data).StartsWith("mir-cli-release-v1`n")) { throw "Invalid signing context" }
+        if ($data.Length -gt 4096 -or ![Text.Encoding]::UTF8.GetString($data).StartsWith("mir-cli-release-v2`n")) { throw "Invalid signing context" }
         $signer=[Security.Cryptography.ECDsaCng]::new($key)
         try {
             $signer.HashAlgorithm=[Security.Cryptography.CngAlgorithm]::Sha256

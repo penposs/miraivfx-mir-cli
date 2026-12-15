@@ -2,8 +2,9 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
-  mir-cli auth login --accept-updates  (first sign-in, automatic signed updates before online use)
-  mir-cli updates enable             (one-time approval for existing installations)
+  mir-cli auth login
+  mir-cli updates check --json
+  mir-cli updates install --version <version> --confirm  (only after approval of that version)
   mir-cli updates status --json
   mir-cli workflow check --json
   mir-cli workflow presenter --json

@@ -5,7 +5,7 @@ import { handleProjectCommand } from "./commands/project.js";
 import { handleWorkflowCommand } from "./commands/workflow.js";
 import { printHelp } from "./commands/help.js";
 import { fail } from "./core/output.js";
-import { ApiHttpError } from "./api/client.js";
+import { ApiClient, ApiHttpError } from "./api/client.js";
 import { ImageError } from "./core/image-advice.js";
 
 async function main(argv: string[]): Promise<void> {
@@ -46,7 +46,8 @@ async function main(argv: string[]): Promise<void> {
   fail(`Unknown command: ${command}`, 2);
 }
 
-export async function run(argv: string[]) {
+export async function run(argv: string[], version = "") {
+  ApiClient.version=version;
   return main(argv).catch(report);
 }
 

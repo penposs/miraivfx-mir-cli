@@ -75,11 +75,11 @@ async function validateTree(root:string, release:Release, pkg:Package) {
 export class Updates {
   private readonly cache:string;
   constructor(private root:string, private pkg:Package, private request=fetch, private publicPoint=point) {
-    this.cache = join(root,".mir-versions");
+    this.cache = join(root,".mir-approved-versions");
     check(pkg.name === name && stable.test(pkg.version));
   }
 
-  async enable() {
+  private async prepare() {
     try {
       await directory(this.root);
       if (!await stat(this.cache)) {
@@ -123,14 +123,13 @@ export class Updates {
   async status() {
     const base = this.pkg.version;
     const enabled = await this.enabled();
-    const latest = enabled ? await this.known() : undefined;
     let active = base;
     const installed = enabled ? await this.known(true) : undefined;
     if (installed && compare(installed.version,base)>0) {
       await validateTree(join(this.cache,installed.version),installed,this.pkg);
       active = installed.version;
     }
-    return {enabled,base,active,required:latest?.version ?? null,pending:Boolean(latest && latest.version!==active)};
+    return {base,active,automatic_install:false};
   }
 
   async offline() {
@@ -141,21 +140,40 @@ export class Updates {
     return join(this.root,"dist","app.js");
   }
 
-  async select():Promise<string> {
-    if (!await this.enabled()) throw new Error("One-time approval required for automatic CLI updates. Run mir-cli updates enable as the installing user.");
-    let release:Release;
+  private async latest() {
     try {
       const bytes = await download(channel,4096,this.request);
-      release = verified(JSON.parse(bytes.toString("utf8")),this.publicPoint);
+      const release = verified(JSON.parse(bytes.toString("utf8")),this.publicPoint);
       check(compare(release.version,this.pkg.version)>=0);
-      const known = await this.known();
+      const known = await this.enabled() ? await this.known() : undefined;
       if (known) {
-        check(compare(release.version,known.version)>=0);
+        check(compare(release.version,known.version)>=0 && compare(release.minimum_version,known.minimum_version)>=0);
         if (known.version===release.version) check(isDeepStrictEqual(known,release));
       }
-      if (release.version===this.pkg.version) return join(this.root,"dist","app.js");
+      return release;
     } catch { throw new Error(unavailable); }
+  }
 
+  async inspect() {
+    const {active,base}=await this.status();
+    const release=await this.latest();
+    const available=compare(release.version,active)>0;
+    return {
+      path:active===base ? join(this.root,"dist","app.js") : join(this.cache,active,"dist","app.js"),
+      notice:{
+        event:"cli_update",update_available:available,current_version:active,latest_version:release.version,
+        required:compare(active,release.minimum_version)<0,
+        changes:available ? release.summary : "",
+        action:available ? "request_user_confirmation" : "none",
+      },
+    };
+  }
+
+  async install(version:string) {
+    const release=await this.latest();
+    if (version!==release.version) throw new Error("Release changed. Run mir-cli updates check and obtain fresh approval.");
+    if ((await this.status()).active===version) return;
+    await this.prepare();
     const dest = join(this.cache,release.version);
     try {
       const marker = dest+".json";
@@ -189,9 +207,9 @@ export class Updates {
       }
       await validateTree(dest,release,this.pkg);
       check(isDeepStrictEqual(await this.known(),release));
-      return join(dest,"dist","app.js");
+      check((await this.status()).active===version);
     } catch {
-      throw new Error("Required CLI update failed. No task was submitted. Retry or reinstall. "+migrate);
+      throw new Error("CLI update failed. No task was submitted. Retry or reinstall. "+migrate);
     }
   }
 }

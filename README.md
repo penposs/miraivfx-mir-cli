@@ -57,7 +57,7 @@ Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in
 
 ```sh
 mir-cli workflow list --json
-mir-cli auth login --accept-updates
+mir-cli auth login
 mir-cli workflow capabilities --json
 mir-cli project list --json
 mir-cli canvas list --project-id <project_id> --json
@@ -133,21 +133,21 @@ The CLI includes four offline workflow blueprints for story scripts, image gener
 
 Virtual Shoot file compilation and validation work offline. Browser previews require the current web renderer.
 
-Use the current GitHub package shown on the [official installation page](https://miraivfx.art/cli#install). Install in a private, writable user location. Versions through 0.11.0 need one manual upgrade.
+Use the current GitHub package shown on the [official installation page](https://miraivfx.art/cli#install). Install in a private, writable user location. Versions through 0.12.0 need one manual upgrade.
 
-首次授权后，CLI 在联网操作开始前自动安装已验签的正式版，不再逐次询问。已有登录状态可以用 `mir-cli updates enable` 启用。更新失败时停止联网操作，保留原安装和登录状态。已有任务不会自动重提。
+CLI 联网使用时会检查更新并提醒智能体。普通更新可稍后安装。安全更新会暂停不兼容的联网操作。两种更新都要先确认目标版本，已有任务不会自动重提。
 
 ## Sign In
 
-The first login below authorizes automatic updates of this CLI for your user. Signed releases are required before online commands. No additional confirmation is needed for each update. You still approve website actions separately. For later logins use `mir-cli auth login`.
+Sign in through your browser. Updates are separate from sign-in and site approvals. Check for a signed release with `mir-cli updates check --json`. Only after the user approves the exact version, run `mir-cli updates install --version <version> --confirm`.
 
 ```powershell
-mir-cli auth login --accept-updates
+mir-cli auth login
 ```
 
 This opens a browser window. Sign in with your Miraivfx account, then return to your terminal or AI assistant.
 
-Already signed in? Use `mir-cli updates enable` once. Check the locally verified version with `mir-cli updates status --json`. If an update fails, check connectivity and installation permissions. Use the official installation page to repair an incompatible installation. Help, local previews and logout remain available offline.
+Use `mir-cli updates status --json` to inspect the active version offline. An optional update does not interrupt your command. A required update stops the command before submission. Installing an update never starts or repeats a task.
 
 Keep CLI sign-in separate from your everyday website browser:
 

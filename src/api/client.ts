@@ -20,6 +20,7 @@ export class ApiHttpError extends Error {
 }
 
 export class ApiClient {
+  static version = "";
   private verified = false;
   constructor(private readonly options: ApiClientOptions) {}
 
@@ -144,13 +145,14 @@ export class ApiClient {
 
   private headers(): Record<string, string> {
     return this.options.token
-      ? { Authorization: `Bearer ${this.options.token}` }
+      ? { Authorization: `Bearer ${this.options.token}`, ...(ApiClient.version ? {"X-Mirai-CLI-Version":ApiClient.version} : {}) }
       : {};
   }
 }
 
 async function requestError(response: Response): Promise<ApiHttpError> {
   const messages: Record<number, string> = {
+    426: "CLI update required. Run mir-cli updates check --json and ask the user before installing.",
     401: "Session expired. Run mir-cli auth login.", 403: "This action is unavailable to this account or CLI.",
     404: "Item or workflow unavailable.", 409: "Review the current revision before writing.",
     415: "The website could not read this file. Check its actual format or export a still JPEG or PNG for photos.",

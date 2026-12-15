@@ -16,10 +16,11 @@ const tag = "v"+version;
 const args = process.argv.slice(2);
 const publish = args.includes("--publish");
 const checking = args.length===1 && args[0]==="--verify";
-const rest = args.filter(a=>a!=="--publish");
+const security = args.includes("--required");
+const rest = args.filter(a=>a!=="--publish" && a!=="--required");
 assert(checking || (rest.length===2 && rest[0]==="--summary" && rest[1].trim() && !rest[1].startsWith("-") &&
-  args.length===2+Number(publish)), "Use --summary <release text> [--publish] or --verify");
-assert(pkg.name===name && pkg.type==="module" && pkg.bin["mir-cli"]==="dist/cli.js" && compare(version,"0.12.0")>=0);
+  args.length===2+Number(publish)+Number(security)), "Use --summary <release text> [--required] [--publish] or --verify");
+assert(pkg.name===name && pkg.type==="module" && pkg.bin["mir-cli"]==="dist/cli.js" && compare(version,"0.13.0")>=0);
 const command = (exe,argv,extra={}) => execFileSync(exe,argv,{encoding:"utf8",windowsHide:true,timeout:300000,maxBuffer:8*1024*1024,...extra})?.trim();
 const npm = (...argv) => command(process.execPath,[process.env.npm_execpath,...argv]);
 const git = (...argv) => command("git",argv);
@@ -36,7 +37,10 @@ const source = () => {
 async function site() {
   const response = await fetch(channel,{redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
   assert.equal(response.headers.get("x-mir-cli-channel"),digest(Buffer.from(point,"base64")),"Deploy the matching site verifier first");
-  if (response.status===204) return;
+  if (response.status===204) {
+    assert.equal(response.headers.get("x-mir-cli-policy"),"confirm-v2","Deploy the consent channel first");
+    return;
+  }
   assert.equal(response.status,200);
   const bytes = await download(channel,4096,async () => response);
   return verified(JSON.parse(bytes));
@@ -93,8 +97,11 @@ async function rehearse(root,record,runtime) {
     assert.equal(url,"https://github.com/"+repository+"/releases/download/"+tag+"/"+runtimeFile);
     return new Response(runtime);
   },testPoint);
-  await updates.enable();
-  const app = await updates.select();
+  const {notice}=await updates.inspect();
+  assert.equal(notice.update_available,true);
+  assert.equal((await updates.status()).active,"0.11.0");
+  await updates.install(version);
+  const app = (await updates.inspect()).path;
   assert.equal((await updates.status()).active,version);
   assert.equal(await updates.offline(),app);
   const output = command(process.execPath,["--input-type=module","-e",
@@ -103,7 +110,7 @@ async function rehearse(root,record,runtime) {
   assert(JSON.parse(output).templates.length);
 }
 
-async function pack(dir) {
+async function pack(dir,minimum_version) {
   command(process.execPath,[process.env.npm_execpath,"test"],{stdio:"inherit"});
   const [plan] = JSON.parse(npm("pack","--dry-run","--ignore-scripts","--json"));
   const [packed] = JSON.parse(npm("pack","--ignore-scripts","--json","--pack-destination",dir));
@@ -127,11 +134,11 @@ async function pack(dir) {
       files[path] = readFileSync(join(root,path),"utf8");
     }
   }
-  assert.match(command(process.execPath,[cli,"--help"],{cwd:dir}),/updates enable/);
+  assert.match(command(process.execPath,[cli,"--help"],{cwd:dir}),/updates check/);
   assert.equal(JSON.parse(command(process.execPath,[cli,"updates","status","--json"],{cwd:dir})).active,version);
   assert(JSON.parse(command(process.execPath,[cli,"canvas","templates","list","--json"],{cwd:dir})).templates.length);
   const runtime = gzipSync(JSON.stringify({name,version,dependencies:installed.dependencies,files}));
-  const record = {name,version,sha256:digest(bytes),size:bytes.length,runtime_sha256:digest(runtime),runtime_size:runtime.length,summary:rest[1]};
+  const record = {name,version,sha256:digest(bytes),size:bytes.length,runtime_sha256:digest(runtime),runtime_size:runtime.length,summary:rest[1],minimum_version};
   payload(record);
   unpack(runtime,record,pkg);
   await rehearse(root,record,runtime);
@@ -142,15 +149,17 @@ async function pack(dir) {
 
 async function release(dir) {
   const head = publish && source();
-  const record = await pack(dir);
+  const current = publish ? await site() : undefined;
+  const minimum = security ? version : current?.minimum_version ?? "0.0.0";
+  const record = await pack(dir,minimum);
   if (!publish) {
     console.log("Dry run. No release or notification. Signing key pinned: "+(point!=="UNCONFIGURED"));
     return;
   }
   assert.equal(source(),head);
   assert.notEqual(point,"UNCONFIGURED","Pin the same official public key in CLI and site first");
-  const current = await site();
   if (current) assert(compare(version,current.version)>=0,"Site version is newer");
+  if (publish && security) console.log("Minimum supported CLI version: "+version);
   if (current && current.version!==version) {
     const previous = api("contents/package.json?ref=v"+current.version);
     const old = JSON.parse(Buffer.from(previous.content,"base64").toString("utf8"));

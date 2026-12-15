@@ -202,11 +202,14 @@ Use `workflow list` to discover arguments. Prefix argument names with `--`. For 
 
 Only fields available in your web view and the IDs needed to act on them are returned. Keep login links and local session files private. The session uses a file protected by operating system permissions. Use `mir-cli auth logout` to remove it on a shared device.
 
-## Automatic updates
+## Update notices and approval
 
-Install the official package from [the CLI page](https://miraivfx.art/cli#install). Versions up to 0.11.0 need one manual migration. Use `mir-cli auth login --accept-updates` for the first sign-in or `mir-cli updates enable` for an existing login. These commands authorize mandatory signed updates before online use on this installation. Never elevate privileges to enable an update.
+Versions 0.12.0 and older need a one-time manual upgrade through the [installation page](https://miraivfx.art/cli#install). Sign in with `mir-cli auth login`. Login never enables automatic installation.
 
-`mir-cli updates status --json` reports local approval, the base and active versions, the last known required upgrade and whether it is pending. It does not contact the site. If verification or installation fails, no online task starts. Local help, offline previews and logout remain available. Check the official installer if permissions or dependencies change.
+- `mir-cli updates status --json` reads local installation state.
+- `mir-cli updates check --json` verifies the signed release and prints the current version, latest version, summary, required flag and action. No installer runs.
+- Online commands send a separate JSON notice to stderr when an update is available. An optional notice lets the original command run once. A required update blocks it. Local help, offline previews and logout stay available.
+- Present the version and changes to the user. After approval of that version only, run `mir-cli updates install --version <version> --confirm` and verify the active version. A changed target requires fresh approval. Do not elevate privileges. Never replay a completed or interrupted operation.
 
 ## Auth
 

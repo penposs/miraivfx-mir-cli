@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify } from "node:crypto";
 
 export const point: string = "BNSXI2OGDFuX1MnGIWEwey8OJX0efBiwz4G4D5wGIIqJilUdzTh9IoV7Sj76ADVthdIMknnKQ8kCbx96AYMOgRA=";
 export const repository = "penposs/miraivfx-mir-cli";
-export const channel = "https://api.miraivfx.art/api/cli-releases/latest";
+export const channel = "https://api.miraivfx.art/api/cli-releases/current";
 export const name = "@miraivfx/mir-cli";
 export const stable = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 export const runtimeFile = "mir-cli-runtime.json.gz";
@@ -11,7 +11,7 @@ export const archive = (version: string) => "miraivfx-mir-cli-" + version + ".tg
 export const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 export type Release = {
   name: string; version: string; sha256: string; size: number;
-  runtime_sha256: string; runtime_size: number; summary: string; signature: string;
+  runtime_sha256: string; runtime_size: number; summary: string; minimum_version: string; signature: string;
 };
 
 export function check(value: unknown): asserts value {
@@ -25,16 +25,18 @@ export function compare(a: string, b: string) {
 }
 
 export function payload(r: Omit<Release, "signature">) {
-  check(r.name === name && typeof r.version === "string" && compare(r.version,"0.12.0") >= 0);
+  check(r.name === name && typeof r.version === "string" && compare(r.version,"0.13.0") >= 0);
+  check(typeof r.minimum_version==="string" && (r.minimum_version==="0.0.0" ||
+    (compare(r.minimum_version,"0.13.0")>=0 && compare(r.minimum_version,r.version)<=0)));
   for (const hash of [r.sha256,r.runtime_sha256]) check(typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash));
   for (const n of [r.size,r.runtime_size]) check(Number.isSafeInteger(n) && n > 0 && n <= 4194304);
   check(typeof r.summary === "string" && r.summary.trim() && [...r.summary].length <= 160 &&
     !/[\p{C}\p{Zl}\p{Zp}<>]/u.test(r.summary));
-  return Buffer.from(["mir-cli-release-v1",name,r.version,r.sha256,r.size,r.runtime_sha256,r.runtime_size,r.summary].join("\n"));
+  return Buffer.from(["mir-cli-release-v2",name,r.version,r.sha256,r.size,r.runtime_sha256,r.runtime_size,r.summary,r.minimum_version].join("\n"));
 }
 
 export function verified(r: Release, publicPoint = point): Release {
-  check(Object.keys(r).sort().join() === "name,runtime_sha256,runtime_size,sha256,signature,size,summary,version");
+  check(Object.keys(r).sort().join() === "minimum_version,name,runtime_sha256,runtime_size,sha256,signature,size,summary,version");
   const p = Buffer.from(publicPoint,"base64");
   check(p.length === 65 && p[0] === 4 && typeof r.signature === "string");
   const signature = Buffer.from(r.signature,"base64");

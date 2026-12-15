@@ -11,7 +11,7 @@ try {
   const pkg = JSON.parse(await readFile(join(root,"package.json"),"utf8"));
   await launch(process.argv.slice(2),new Updates(root,pkg));
 } catch (error) {
-  const message = error instanceof Error && /^(One-time approval|Install the official|Cannot verify the latest|Required CLI update|Usage: mir-cli updates)/.test(error.message)
+  const message = error instanceof Error && /^(Automatic installation|Release changed|Install the official|Cannot verify the latest|CLI update failed|Usage: mir-cli updates)/.test(error.message)
     ? error.message : "CLI startup failed. Check your installation at https://miraivfx.art/cli#install.";
   fail(process.argv.includes("--json") ? JSON.stringify({ok:false,message}) : message,1);
 }

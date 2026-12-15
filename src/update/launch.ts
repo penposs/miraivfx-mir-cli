@@ -28,20 +28,28 @@ export function local([command,action="",...args]:string[]) {
 export async function launch(argv:string[], updates:Updates) {
   const [command,action,...flags] = argv;
   if (command==="updates") {
-    if (!["enable","status"].includes(action) || flags.some(x => x!=="--json")) {
-      throw new Error("Usage: mir-cli updates <enable|status> [--json]");
-    }
-    if (action==="enable") await updates.enable();
-    console.log(JSON.stringify(await updates.status()));
+    const args = flags.filter(v=>v!=="--json");
+    if (action==="status" && !args.length) console.log(JSON.stringify(await updates.status()));
+    else if (action==="check" && !args.length) console.log(JSON.stringify((await updates.inspect()).notice));
+    else if (action==="install" && args.length===3 && args[0]==="--version" && args[2]==="--confirm") {
+      await updates.install(args[1]);
+      console.log(JSON.stringify(await updates.status()));
+    } else throw new Error("Usage: mir-cli updates status | check | install --version <version> --confirm");
     return;
   }
-  if (command==="auth" && action==="login" && flags.includes("--accept-updates")) {
-    await updates.enable();
-    argv = argv.filter(v => v!=="--accept-updates");
+  if (command==="auth" && flags.includes("--accept-updates"))
+    throw new Error("Automatic installation is retired. Run mir-cli auth login without --accept-updates.");
+  if (local(argv)) {
+    const app=await import(pathToFileURL(await updates.offline()).href);
+    return app.run(argv);
   }
-  // Select the implementation before dispatch. Never restart after entering run().
-  const offline = local(argv);
-  const path = offline ? await updates.offline() : await updates.select();
+  const {notice,path}=await updates.inspect();
+  // Keep stdout reserved for the requested command. Never replay it after an install.
+  if (notice.update_available) console.error(JSON.stringify(notice));
+  if (notice.required) {
+    process.exitCode=1;
+    return;
+  }
   const app = await import(pathToFileURL(path).href);
-  await app.run(argv);
+  await app.run(argv,notice.current_version);
 }
