@@ -11,6 +11,9 @@ Usage:
   mir-cli workflow upload-files --project-id <id> --file <path> --file <path> --dry-run --json
   mir-cli workflow collect --canvas-id <id> --result-id <id> --output <folder> --dry-run --json
   mir-cli canvas results download --canvas-id <id> --result-id <id> --output <folder> --json  (all images from that result)
+  mir-cli commerce list --json
+  mir-cli commerce options --mode clothing --json
+  mir-cli commerce status --request-id <id> --json
   mir-cli drama list --json
   mir-cli drama options --json
   mir-cli drama create --title <title> --branch-id <branch> --mode script --file script.md --dry-run --json

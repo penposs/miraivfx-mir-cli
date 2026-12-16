@@ -1,5 +1,9 @@
 # Miraivfx MIR CLI
 
+## 电商设计 / Commerce design
+
+用 `mir-cli commerce list --json` 查看自由创作、商品主图、详情图、风格复刻和服饰片场的步骤。先用 `workflow upload-files` 上传本人选定的图片，再用项目内的素材编号指定用途。每步由本人在网站核对并确认，可取回方案、逐图修改提示词并下载已完成的图片。[命令示例](docs/COMMANDS.md#commerce-design)
+
 ## 一键短剧 / One-click drama
 
 `mir-cli drama list --json` 可离线查看命令。用本人账号登录，从指定的本地剧本或创意文件新建网站项目。每次提交后，用户在网页核对内容与费用条件。项目、过程和结果保存在一键短剧中。固定价资产图片可设总额和时限，一次授权。分集剧本、分镜、视频和画布节点可一次列出多个目标，逐项在网页确认。

@@ -1,3 +1,4 @@
+import { handleCommerce } from "./commands/commerce.js";
 import { handleDramaCommand } from "./commands/drama.js";
 import { handleAuthCommand } from "./commands/auth.js";
 import { handleCanvasCommand } from "./commands/canvas.js";
@@ -16,6 +17,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  if (command === "commerce") return handleCommerce(subcommand, rest);
   if (command === "drama") return handleDramaCommand(subcommand, rest);
   if (command === "workflow" || (command === "canvas" && ["run","review","status","batch"].includes(subcommand))) {
     await handleWorkflowCommand(subcommand, rest);

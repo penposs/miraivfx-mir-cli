@@ -64,6 +64,36 @@ export class ApiClient {
     return await (await this.request(path, { method: "POST", body })).json() as T;
   }
 
+  async downloadDesign(request:string, result:string, directory:string):Promise<string> {
+    const uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+    if (!uuid.test(request) || !uuid.test(result)) throw new Error("Invalid selection");
+    const response = await this.request("/cli/design/requests/"+request+"/images/"+result+"/download");
+    const mime = response.headers.get("content-type")?.split(";")[0] ?? "";
+    const ext = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["image/avif","avif"]]).get(mime);
+    if (!ext || !response.body) throw new Error("No image returned");
+    const filename = join(directory,result+"."+ext);
+    const out = await open(filename,"wx",0o600);
+    try {
+      const reader = response.body.getReader();
+      let size=0;
+      for (;;) {
+        const {done,value} = await reader.read();
+        if (done) break;
+        size+=value.byteLength;
+        if(size>256*1024*1024) throw new Error("Image too large");
+        await out.writeFile(value);
+      }
+      if(!size || (response.headers.has("content-length") && size!==Number(response.headers.get("content-length"))))
+        throw new Error("Incomplete image");
+      await out.close();
+      return filename;
+    } catch(error) {
+      await out.close().catch(()=>{});
+      await unlink(filename).catch(()=>{});
+      throw error;
+    }
+  }
+
   private async canvasFile(path:string, selection?:Selection) {
     const route = path.replace(/^\/api\//, "/");
     if (!/^\/canvas\/[a-f\d-]{36}\/results\/[a-f\d-]{36}\/download$/i.test(route))

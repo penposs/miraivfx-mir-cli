@@ -1,5 +1,33 @@
 # Command Reference
 
+## Commerce design
+
+Use a project you own. `mir-cli commerce list --json` is offline. Look up model keys with `mir-cli commerce options --mode clothing --json`. Use a text model key for planning and an image model key for generation. For free creation without references add `--text-only` to options. Use image ratios and resolutions offered for your selection.
+
+| Mode | Steps in order | Ordered assets |
+| --- | --- | --- |
+| free | enhance → generate, or generate directly with a brief | optional |
+| main / detail | directions → plan → generate | product and optional reference images |
+| clothing | shoot → generate | product and optional model images |
+| style | compose → generate | one reference followed by one to six product images |
+
+Use `workflow upload-files` to preview the named files. Replace `--dry-run` with `--allow-upload --yes` only with upload permission. Use the returned asset IDs in the same project. The examples use shell variables for the project, selections and receipts.
+
+```sh
+mir-cli workflow upload-files --project-id "$PROJECT" --file ./item.jpg --file ./person.jpg --dry-run --json
+mir-cli commerce options --mode clothing --json
+mir-cli commerce run --project-id "$PROJECT" --mode clothing --step shoot --model "$TEXT" --asset "product:$ITEM" --asset "model:$PERSON" --count 3 --ratio 3:4 --language zhHans --dry-run --json
+mir-cli commerce run --project-id "$PROJECT" --mode clothing --step shoot --model "$TEXT" --asset "product:$ITEM" --asset "model:$PERSON" --count 3 --ratio 3:4 --language zhHans --request-id "$SHOOT" --yes --open --json
+mir-cli commerce wait --request-id "$SHOOT" --timeout 600 --json
+mir-cli commerce run --project-id "$PROJECT" --previous "$SHOOT" --step generate --model "$IMAGE" --edit "2:Use a closer crop, lit from the side" --dry-run --json
+mir-cli commerce status --request-id "$GENERATE" --json
+mir-cli commerce download --request-id "$GENERATE" --result-id "$RESULT" --output ./images --json
+```
+
+For each preview, reuse the returned request ID with the same arguments and `--request-id ID --yes` instead of `--dry-run`. The website asks the owner to approve that step within two hours. `--open` opens the review. Neither opening it nor polling runs the step. On timeout, check status using the same ID. Do not repeat the operation with a new ID. A partial result identifies each slot separately. Download into an existing directory. Existing files are never overwritten.
+
+For product images, use `--directions 1` to `3` on the first step. For example, `mir-cli commerce run --project-id "$PROJECT" --previous "$CONCEPTS" --step plan --choice 2 --model "$TEXT" --dry-run --json`. Use the completed plan ID for generation. Repeat `--edit N:full-prompt` to replace specific frames. Use `--brief`, `--language`, `--platform`, `--direction` (clothing), `--ratio` and `--count` on the initial step. With no language selected, product and clothing plans default to no added text. For `free` and `style`, include copy requirements in the brief.
+
 ## One-click drama
 
 Use the website to select the account's creative models first. `drama options` lists available drama branches and visual styles. Set a style when creating a project or choose one in the website before extracting assets.
