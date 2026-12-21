@@ -67,7 +67,7 @@ Usage:
   mir-cli canvas node clone --canvas-id <canvas_id> --node-id <node_id> --copy-inputs --yes --json
   mir-cli canvas node delete --canvas-id <canvas_id> --node-id <node_id> --yes --json
   mir-cli canvas node add --canvas-id <canvas_id> --type seedance2 --prompt "Prompt" --model <model_id> --yes --json
-  mir-cli canvas node add-suno --canvas-id <canvas_id> --song-title "Song title" --style "R&B, soul" --lyrics "[Verse]..." --yes --json
+  mir-cli canvas node add-suno --canvas-id <canvas_id> --version v6.1 --song-title "Song title" --style "R&B, soul" --lyrics "[Verse]..." --yes --json
   mir-cli canvas node add-suno --canvas-id <canvas_id> --title "Song title" --style "R&B, soul" --lyrics "[Verse]..." --yes --json
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --resolution 720p --yes --json
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt-file ./shot-01.txt --reference-node <character_id>,<scene_id> --dry-run --json

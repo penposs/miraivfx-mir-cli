@@ -115,7 +115,7 @@ Browser-based previs commands require the official site and an installed Chromiu
 - Prefer direct flags over `--data-json` for common generation fields.
 - Treat node headers, width, height, and positions as visual appearance. Do not change them while filling node form fields unless the user explicitly asks for a layout or visual-label change.
 - Use `--node-title` only for intentional node header renames. Do not use `--title` for node headers.
-- Suno: `--lyrics`, `--song-title`, `--title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, `--instrumental`/`--no-instrumental`. Versions accept V4.5+, V5 and V5.5. For Suno, `--title` means song title; use `--node-title` only when intentionally renaming the canvas node header.
+- Suno: `--lyrics`, `--song-title`, `--title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, `--instrumental`/`--no-instrumental`. Use v6 (default), v6.1, v6.1-wild, v6-wild or v6-mini. For Suno, `--title` means song title; use `--node-title` only when intentionally renaming the canvas node header.
 - Image: `--ratio`/`--aspect-ratio`, `--resolution`/`--size`, `--negative-prompt`.
 - Unified video (`seedance2`): `--ratio`/`--size`, `--resolution`, `--duration`, `--generate-audio`/`--no-audio`, `--first-last-frames`/`--no-first-last-frames`, `--return-last-frame`/`--no-return-last-frame`, `--seed`. Use the current model catalog for Seedance, Megaby and MiniMax choices. `seedance` is the prompt assistant.
 - Retired nodes cannot be created, updated or cloned. Inspect `canvas node types --json` for replacements; do not carry legacy provider parameters into unified video.

@@ -350,7 +350,7 @@ Depth options are written inside `depthSettings`: `--depth-model small|base`, `-
 Image, panorama, and unified video nodes accept `--pre-llm` / `--no-pre-llm`, `--pre-llm-model`, and `--pre-llm-template-id`, `--pre-llm-template-name`, `--pre-llm-template-content`. LLM/agent nodes accept `--system-template-id`, `--system-template-name`, `--system-template-content`. These flags also work with `canvas node update`. Template fields store the supplied values; they do not fetch template content by ID. CLI commands prepare nodes; generation remains a manual web action.
 Omit `--x` and `--y` for automatic placement. Reuse an existing node by ID.
 Use `add-suno` for music or song generation. It accepts `--lyrics`, `--song-title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, and `--instrumental` / `--no-instrumental`, and maps them to the Suno node fields used by the web canvas.
-Suno versions accept `V4.5+`, `V5`, `V5.5` or `chirp-bluejay`, `chirp-crow`, `chirp-fenix`. The default is V5.5; partial updates preserve untouched version, model and instrumental fields. Invalid versions, modes and panorama quality values are rejected.
+Suno accepts `v6` (default), `v6.1`, `v6.1-wild`, `v6-wild` and `v6-mini`. Each generation costs 10 credits. Copies of V4 and V5 nodes use V6; partial updates preserve untouched version, model and instrumental fields. Invalid versions, modes and panorama quality values are rejected.
 For Suno nodes, `--title` is treated as the song title for compatibility. Node headers are visual labels; use `--node-title` only when you intentionally want to rename a canvas node header.
 
 Common direct field mappings:

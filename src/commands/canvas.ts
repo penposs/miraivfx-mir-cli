@@ -1161,8 +1161,16 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   const dataJson = parseSettings(getFlagValue(args, "--data-json")) ?? {};
   const settings = parseSettings(getFlagValue(args, "--settings-json"));
   const clonedData = cleanClone(source.data);
-  if (source.type === "suno" && clonedData.sunoVersion)
-    Object.assign(clonedData, normalizeSunoData([], "", undefined, clonedData, true));
+  if (source.type === "suno") {
+    const prior = String(clonedData.sunoVersion ?? "").toLowerCase();
+    const migrated = prior === "chirp-hawk-wild" ? "v6-wild" : prior === "chirp-goose" ? "v6-mini"
+      : /^(v[45]|chirp-)/.test(prior) ? "v6" : prior || "v6";
+    const version = firstString(dataJson.sunoVersion, dataJson.mv, migrated);
+    Object.assign(dataJson, normalizeSunoData(args, "", undefined, {
+      model: SUNO_MODEL, ...dataJson, sunoVersion: version,
+    }, true));
+    delete dataJson.mv;
+  }
   const clonedNode: CanvasNodeRecord = {
     id: randomUUID(),
     x,
@@ -1584,7 +1592,7 @@ function defaultDataForNode(type: string): Record<string, unknown> {
   // Model-specific defaults are resolved by the current web model catalog.
   if (type === "seedance2") return {};
   if (type === "suno") {
-    return { sunoModel: "suno", sunoVersion: "chirp-fenix", sunoMode: "description", sunoInstrumental: false };
+    return { sunoModel: SUNO_MODEL, sunoVersion: "v6", sunoMode: "description", sunoInstrumental: false };
   }
   if (type === "panorama-gen") {
     return { panoramaSupplementPrompt: "", panoramaQuality: "2k" };
@@ -1640,6 +1648,9 @@ function normalizeNodeDataForType(
   return normalized;
 }
 
+const SUNO_MODEL = "mdl_6e737c6100d3e504f0eacdba";
+const SUNO_VERSIONS = ["v6", "v6.1", "v6.1-wild", "v6-wild", "v6-mini"];
+
 function normalizeSunoData(
   args: string[],
   content: string,
@@ -1681,11 +1692,13 @@ function normalizeSunoData(
     data.gpt_description_prompt,
     content,
   );
-  const rawVersion = firstString(getFlagValue(args, "--version"), data.sunoVersion, data.mv, partial ? undefined : "chirp-fenix");
-  const versions: Record<string, string> = { "v4.5+": "chirp-bluejay", "v5": "chirp-crow", "v5.5": "chirp-fenix" };
-  const version = rawVersion ? versions[rawVersion.toLowerCase()] ?? rawVersion : undefined;
-  if (version && !Object.values(versions).includes(version)) throw new Error("Invalid Suno version: use V4.5+, V5, V5.5 or its chirp ID");
-  const model = firstString(getFlagValue(args, "--model"), data.sunoModel, data.model, partial ? undefined : "suno");
+  const rawVersion = firstString(getFlagValue(args, "--version"), data.sunoVersion, data.mv, partial ? undefined : "v6");
+  const version = rawVersion?.trim().toLowerCase().replace(/ +/g, "-");
+  if (version && !SUNO_VERSIONS.includes(version))
+    throw new Error("Invalid Suno version: use " + SUNO_VERSIONS.join(", "));
+  const model = firstString(getFlagValue(args, "--model"), data.sunoModel, data.model, partial ? undefined : SUNO_MODEL);
+  if (model && model !== SUNO_MODEL) throw new Error("Choose the current Suno model from canvas models --task audio");
+  delete data.mv;
   const instrumental = hasFlag(args, "--instrumental")
     ? true
     : hasFlag(args, "--no-instrumental") ? false : data.sunoInstrumental ?? data.make_instrumental ?? (partial ? undefined : false);

@@ -119,8 +119,22 @@ test("current capabilities hide historical backend entries and retain tools", as
 });
 
 test("Suno supports current versions and preserves untouched settings on update", async () => {
-  for (const [version, expected] of [["V4.5+", "chirp-bluejay"], ["V5", "chirp-crow"], ["V5.5", "chirp-fenix"]]) {
+  const initial = await create("suno");
+  assert.equal(initial.data.sunoModel, "mdl_6e737c6100d3e504f0eacdba");
+  assert.equal(initial.data.sunoVersion, "v6");
+  for (const old of ["V4.5+", "V5", "V5.5", "chirp-fenix"]) {
+    await assert.rejects(create("suno", ["--version", old]), /Invalid Suno version/);
+  }
+  for (const [version, expected] of [["V6", "v6"], ["V6.1", "v6.1"], ["V6 Wild", "v6-wild"], ["V6.1 Wild", "v6.1-wild"], ["v6-mini", "v6-mini"]]) {
     assert.equal((await create("suno", ["--version", version])).data.sunoVersion, expected);
+  }
+  for (const [prior, expected] of [["V5.5", "v6"], ["V6.1 Wild", "v6.1-wild"]]) {
+    const old = mockApi([{ id: "song", type: "suno", data: { sunoVersion: prior, sunoLyrics: "snow" } }]);
+    await cloneCanvasNode(old, ["--canvas-id", "canvas-1", "--node-id", "song", "--yes"], "https://miraivfx.art");
+    const copy = old.calls.find(call => typeof call === "object").body.ops[0].node.data;
+    assert.equal(copy.sunoVersion, expected);
+    assert.equal(copy.sunoModel, initial.data.sunoModel);
+    assert.equal(copy.sunoLyrics, "snow");
   }
   const api = mockApi([{ id: "song", type: "suno", data: { sunoVersion: "chirp-crow", sunoInstrumental: true, sunoMode: "custom" } }]);
   await updateCanvasNode(api, ["--canvas-id", "canvas-1", "--node-id", "song", "--style", "Jazz", "--yes"], "https://miraivfx.art");
