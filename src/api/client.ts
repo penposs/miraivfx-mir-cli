@@ -181,7 +181,17 @@ export class ApiClient {
 }
 
 async function requestError(response: Response): Promise<ApiHttpError> {
+  if (response.status === 402) {
+    const body = response.headers.get("x-mirai-cli-view") === "1"
+      ? await response.json().catch(() => null) : null;
+    const detail = body?.code === "insufficient_credits"
+      ? "Not enough credits. Top up at https://miraivfx.art/profile?tab=member_center&catalog=recharge and review the task before continuing."
+      : "Check feature access and membership on the website.";
+    return new ApiHttpError(402, detail);
+  }
   const messages: Record<number, string> = {
+    400: "Check the request fields and file selection before submitting.",
+    502: "Check whether the website received the task before submitting again.",
     426: "CLI update required. Run mir-cli updates check --json and ask the user before installing.",
     401: "Session expired. Run mir-cli auth login.", 403: "This action is unavailable to this account or CLI.",
     404: "Item or workflow unavailable.", 409: "Review the current revision before writing.",
