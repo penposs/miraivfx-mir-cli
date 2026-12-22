@@ -69,6 +69,11 @@ Usage:
   mir-cli canvas node add --canvas-id <canvas_id> --type seedance2 --prompt "Prompt" --model <model_id> --yes --json
   mir-cli canvas node add-suno --canvas-id <canvas_id> --version v6.1 --song-title "Song title" --style "R&B, soul" --lyrics "[Verse]..." --yes --json
   mir-cli canvas node add-suno --canvas-id <canvas_id> --title "Song title" --style "R&B, soul" --lyrics "[Verse]..." --yes --json
+  mir-cli canvas presets list --kind style --search "王家卫" --json
+  mir-cli canvas presets show --id <preset_id> --json
+  mir-cli canvas presets compose --prompt "At dusk" --style "王家卫" --filter "电影胶片" --composition "三分法构图" --camera "顺时针环绕"
+  mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --style <preset_id> --prompt "At dusk" --dry-run --json
+  mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --camera none --yes
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --resolution 720p --yes --json
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt-file ./shot-01.txt --reference-node <character_id>,<scene_id> --dry-run --json
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --model <model_id> --ratio 16:9 --duration 10 --first-last-frames --yes --json

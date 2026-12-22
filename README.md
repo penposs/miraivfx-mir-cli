@@ -1,5 +1,9 @@
 # Miraivfx MIR CLI
 
+## 视频风格与预设 / Video presets
+
+用 `mir-cli canvas presets list --search 王家卫` 搜索网站当前可用的风格、滤镜、构图和运镜。用 `mir-cli canvas presets compose --prompt "她走过长廊" --style 王家卫 --camera 顺时针环绕` 查看组合。创建、修改或克隆视频节点时传原文和选项，网页可继续编辑。[命令示例](docs/COMMANDS.md#canvas-video-styles-and-presets)
+
 ## 电商设计 / Commerce design
 
 用 `mir-cli commerce list --json` 查看自由创作、商品主图、详情图、风格复刻和服饰片场的步骤。先用 `workflow upload-files` 上传本人选定的图片，再用项目内的素材编号指定用途。每步由本人在网站核对并确认，可取回方案、逐图修改提示词并下载已完成的图片。[命令示例](docs/COMMANDS.md#commerce-design)

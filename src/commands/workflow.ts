@@ -122,6 +122,7 @@ export async function workflow(api: ApiClient, action: string, args: string[]) {
 }
 
 const fields = new Set(["key","type","title","prompt","model","assetId","mode","language","size","duration",
+  "style","filter","composition","camera",
   "resolution","quality","voice","videoPurpose","format","numLayers","gifSize","upscalingMode","detail","hdr","motion","inputs"]);
 const media = new Set(["image-item","video-item","audio","file"]);
 
@@ -140,6 +141,8 @@ export async function applyPlan(api: ApiClient, cid: string, revision: number, p
         || !identifier.test(spec.key) || ids.has(spec.key) || known.has(spec.key)
         || Object.keys(spec).some(k => !fields.has(k))) throw new Error("Invalid step " + (index + 1));
     const args = ["--canvas-id",cid,"--dry-run","--x",String(right + (index%4)*940),"--y",String(Math.floor(index/4)*720)];
+    if (spec.type !== "seedance2" && ["style","filter","composition","camera"].some(k=>Object.hasOwn(spec,k)))
+      throw new Error("Video presets require a seedance2 step");
     for (const [key,v] of Object.entries(spec)) {
       if (key === "inputs" || key === "key") continue;
       if (!["number","string"].includes(typeof v) || !String(v).trim() || String(v).startsWith("--"))

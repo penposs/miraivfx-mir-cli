@@ -347,6 +347,23 @@ Unified video maps `--ratio` / `--aspect-ratio` / `--size` to `size`, `--duratio
 
 Depth options are written inside `depthSettings`: `--depth-model small|base`, `--depth-fps source|8|12|15|24|30`, `--depth-max-side 512|768|1024|2048`, `--depth-start` (0–180 seconds), `--depth-duration` (0.2–30 seconds), `--depth-style gray|inferno|viridis`, `--depth-temporal` (0–0.9), and `--depth-invert` / `--no-depth-invert`. Connect exactly one input video and run depth processing in the browser. Updating one depth option preserves the other saved depth settings.
 
+### Canvas video styles and presets
+
+For a workflow plan, use optional string fields `style`, `filter`, `composition`, `camera` on a `seedance2` step. Use a name or an ID for each choice.
+
+The signed-in commands below read the current website catalog on each invocation. No client update is needed for additional entries. Styles include both visual styles and directors.
+
+```sh
+mir-cli canvas presets list --kind style --search "王家卫" --json
+mir-cli canvas presets list --kind camera --category "环绕" --offset 0 --limit 30
+mir-cli canvas presets show --name "电影胶片" --kind filter
+mir-cli canvas presets compose --prompt "她走过长廊" --style "王家卫" --filter "电影胶片" --composition "三分法构图" --camera "顺时针环绕"
+mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "她走过长廊" --style "王家卫" --camera "顺时针环绕" --dry-run --json
+mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --filter none --yes
+```
+
+Use names or IDs. For ambiguous names use the ID from list with `show --id` or the corresponding node flag. Compose prints the selected public text around the supplied body locally. It does not resolve connected nodes or enhancement. Keep the original prompt on the node. Add, update and clone store the selection separately so the canvas can display it and apply it once during generation. Omitted choices are preserved on update and clone. Use `--clear-presets` to reset all slots. As with other nodes, use `--yes` only after approval.
+
 Image, panorama, and unified video nodes accept `--pre-llm` / `--no-pre-llm`, `--pre-llm-model`, and `--pre-llm-template-id`, `--pre-llm-template-name`, `--pre-llm-template-content`. LLM/agent nodes accept `--system-template-id`, `--system-template-name`, `--system-template-content`. These flags also work with `canvas node update`. Template fields store the supplied values; they do not fetch template content by ID. CLI commands prepare nodes; generation remains a manual web action.
 Omit `--x` and `--y` for automatic placement. Reuse an existing node by ID.
 Use `add-suno` for music or song generation. It accepts `--lyrics`, `--song-title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, and `--instrumental` / `--no-instrumental`, and maps them to the Suno node fields used by the web canvas.

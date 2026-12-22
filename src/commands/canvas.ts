@@ -15,6 +15,7 @@ import { handleVCameraCommand, vCameraUsage } from "./v-camera.js";
 import { getVCameraCapabilities } from "../v-camera/contract.js";
 import { handleLocalSceneCommand, LOCAL_SCENE_COMMANDS } from "./v-camera-scene.js";
 import { handleTemplatesCommand } from "./templates.js";
+import { setVideoPresets, videoPresets } from "../canvas/video-presets.js";
 import { isDiscountVideoModel, resolveReferenceInputs, validateVideoReferences } from "../canvas/reference-inputs.js";
 
 export async function canvasUpload(api: ApiClient, args: string[]) {
@@ -69,8 +70,18 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     json(await addGenericNode(offline, ["--type", "v-camera", ...args.slice(1)], ""));
     return;
   }
+  if (subcommand === "presets" && hasFlag(args, "--help")) {
+    text("canvas presets list [--kind style|filter|composition|camera] [--category NAME] [--search TEXT] [--limit N] [--offset N]\ncanvas presets show --id ID\ncanvas presets compose --prompt TEXT [--style NAME] [--filter NAME] [--composition NAME] [--camera NAME]\nUse these choices on canvas node add-seedance2, update or clone. Use none to remove one, --clear-presets to reset.");
+    return;
+  }
   const config = await loadRuntimeConfig();
   const api = new ApiClient({ baseUrl: config.apiBase, token: config.token });
+
+  if (subcommand === "presets") {
+    const body = args[0] === "compose" ? await readPromptContent(args) : undefined;
+    json(await videoPresets(api, args, body));
+    return;
+  }
 
   if (subcommand === "list") {
     const projectId = getFlagValue(args, "--project-id");
@@ -776,6 +787,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     throw new Error("--reference-node derives input order from real connections; omit assetOrder/receivedMedia/receivedImages");
   }
   const nodeData = normalizeNodeDataForType(nodeType, args, content, rawTitle, dataJson);
+  await setVideoPresets(api, args, nodeType, nodeData);
   configureExtraNode(requestedType, args, nodeData, content, resolveReferenceInputs(canvas?.nodes ?? [], referenceIds));
   if (nodeType === "depth-map") {
     nodeData.depthSettings = { ...DEPTH_DEFAULTS, ...(nodeData.depthSettings as Record<string, unknown> | undefined) };
@@ -1080,6 +1092,7 @@ export async function updateCanvasNode(api: ApiClient, args: string[], appBase: 
     if (modelTask && nodeType !== "image") await assertModelAvailable(api, modelTask, model);
   }
   const normalizedDataPatch = normalizeNodeDataForType(nodeType, args, content ?? "", rawTitle ?? title, dataJson ?? {}, true);
+  await setVideoPresets(api, args, nodeType, normalizedDataPatch, (node.data ?? {}) as Record<string,unknown>);
   if (nodeType === "seed-audio" || nodeType === "video-upscale" || nodeType === "image" || nodeType === "seedance2") {
     configureExtraNode(nodeType, args, normalizedDataPatch, content, [], (node as any).data || {});
   }
@@ -1161,6 +1174,9 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   const dataJson = parseSettings(getFlagValue(args, "--data-json")) ?? {};
   const settings = parseSettings(getFlagValue(args, "--settings-json"));
   const clonedData = cleanClone(source.data);
+  if (source.type === "seedance2" && source.data?.videoPromptChoices)
+    clonedData.videoPromptChoices = source.data.videoPromptChoices;
+  await setVideoPresets(api, args, String(source.type), dataJson, clonedData);
   if (source.type === "suno") {
     const prior = String(clonedData.sunoVersion ?? "").toLowerCase();
     const migrated = prior === "chirp-hawk-wild" ? "v6-wild" : prior === "chirp-goose" ? "v6-mini"
