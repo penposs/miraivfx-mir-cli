@@ -117,7 +117,15 @@ export async function canvasPrices(api:ApiClient, command:string, args:string[])
   if (selection && !choices.length) throw Error("This canvas model is not currently available.");
   const preview=!selection && !noReference && Object.keys(input).length===1;
   if (!selection && !preview) {
-    const missing=[];
+    const prompts = {
+      references: {
+        zh: input.task==="video" ? "是否使用参考素材？" : "是否使用参考图？",
+        en: "Ask whether to use references. Reuse --project-id and --asset-id, or use --no-reference for text only. Ask before uploading.",
+      },
+      duration: {zh:"视频要生成多少秒？", en:"Ask for the video length in seconds (--duration)."},
+      resolution: {zh:"需要什么分辨率？", en:"Ask for the video resolution (--resolution)."},
+    };
+    const missing:(keyof typeof prompts)[]=[];
     if (!noReference && !input.assets) missing.push("references");
     if (input.task==="video") {
       if (!input.duration) missing.push("duration");
@@ -125,11 +133,8 @@ export async function canvasPrices(api:ApiClient, command:string, args:string[])
     }
     if (missing.length) return {
       status:"needs_inputs", task:input.task, missing,
-      message:input.task==="video"
-        ? "请先选择或上传参考素材，确认时长和分辨率后再比价。纯文生视频可选择无参考素材。"
-        : "请先选择或上传参考图，或确认无参考图，再按相同设置比价。",
-      next:"Ask before uploading. Reuse --project-id and --asset-id, or use --no-reference for text only."+
-        (input.task==="video" ? " Supply --duration and --resolution." : ""),
+      message:missing.map(key=>prompts[key].zh).join(""),
+      next:missing.map(key=>prompts[key].en).join(" "),
       models:choices.map(m=>({model_id:m.selection,display_name:m.display_name})),
     };
   }

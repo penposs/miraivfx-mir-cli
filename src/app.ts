@@ -5,6 +5,7 @@ import { handleCanvasCommand } from "./commands/canvas.js";
 import { handleProjectCommand } from "./commands/project.js";
 import { handleWorkflowCommand } from "./commands/workflow.js";
 import { printHelp } from "./commands/help.js";
+import { handleGuide } from "./commands/guide.js";
 import { fail } from "./core/output.js";
 import { ApiClient, ApiHttpError } from "./api/client.js";
 import { ImageError } from "./core/image-advice.js";
@@ -17,6 +18,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  if (command === "guide") return handleGuide(argv.slice(1));
   if (command === "commerce") return handleCommerce(subcommand, rest);
   if (command === "drama") return handleDramaCommand(subcommand, rest);
   if (command === "workflow" || (command === "canvas" && ["run","review","status","batch"].includes(subcommand))) {

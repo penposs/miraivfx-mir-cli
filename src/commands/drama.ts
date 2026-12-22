@@ -97,6 +97,36 @@ async function requireDrama(api:ApiClient, editing=false) {
     throw new Error("The site has not enabled drama editing. No operation was submitted.");
 }
 
+const selectionUrl = site+"new";
+type ModelRow = {role:string; status?:string; label?:string};
+type DramaOptions = {branches:unknown[]; styles:unknown[]; model_checks?:ModelRow[]; model_choices?:ModelRow[]};
+
+async function dramaOptions(api:ApiClient) {
+  await requireDrama(api);
+  const data=await api.getJson<DramaOptions>(root+"/options");
+  const {branches,styles,model_checks:checks,model_choices:choices}=data;
+  const base={branches,styles,selection_url:selectionUrl};
+  const unknown={...base,model_state:"unknown",model_checks:[],model_choices:[],
+    next_step:"The site could not verify the model selections. Check drama options again before sending your text."};
+  if (!Array.isArray(checks) || checks.length!==2 || !Array.isArray(choices)) return unknown;
+  const writing=checks.find(c=>c?.role==="writing"), image=checks.find(c=>c?.role==="image");
+  if (!writing || !image || !["ready","missing","unavailable"].includes(writing.status??"")
+      || !["ready","optional","unavailable"].includes(image.status??"")
+      || choices.some(c=>!["writing","image"].includes(c?.role) || typeof c.label!=="string" || !c.label.trim()))
+    return unknown;
+  const selected=[writing,image];
+  if (selected.some(c=>c.status==="ready" && !choices.some(o=>o.role===c.role && o.label===c.label)))
+    return unknown;
+  const blocked=selected.filter(c=>c.status!=="ready" && c.status!=="optional");
+  const missing=blocked.some(c=>!choices.some(o=>o.role===c.role));
+  const next_step=missing ? "No replacement is listed. Refresh the model list on the website and check again."
+    : blocked.length ? "Choose the indicated model on the website, wait for it to save and check drama options again."
+    : undefined;
+  return {...base,model_state:blocked.length ? "needs_selection" : "ready",next_step,
+    model_checks:selected.map(({role,status,label})=>({role,status,...(status==="ready" && typeof label==="string"?{label}:{})})),
+    model_choices:choices.map(({role,label})=>({role,label}))};
+}
+
 export async function drama(api:ApiClient, action:string, args:string[], runtime?:ReviewRuntime) {
   const flags = parse(action,args);
   const has = (name:string) => flags.has(name);
@@ -115,7 +145,7 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
     throw new Error("Choose --dry-run or --yes");
   if ((["create","upload","reference"].includes(action) || has("file")) && !preview && !has("allow-upload"))
     throw new Error("Upload requires --allow-upload");
-  if (action === "options") { await requireDrama(api); return api.getJson(root+"/options"); }
+  if (action === "options") return dramaOptions(api);
   if (action === "create") {
     const file = value("file"), mode = value("mode");
     if (!["script","idea"].includes(mode) || !/\.(txt|md)$/i.test(file)) throw new Error("Choose script or idea and a UTF-8 .txt or .md file");
@@ -129,8 +159,14 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
       aspect_ratio:value("aspect-ratio","9:16"),visual_style_key:value("style","")};
     if (!["zh-CN","en-US"].includes(input.language) || !["9:16","16:9","4:3","1:1"].includes(input.aspect_ratio)
         || input.branch_id.startsWith("music_") || [...input.title].length>80) throw new Error("Invalid drama project options");
-    if (preview) return {dry_run:true,...input,characters:[...text].length};
-    await requireDrama(api);
+    if (preview) return {dry_run:true,...input,characters:[...text].length,model_state:"not_checked",
+      next_step:"Check mir-cli drama options --json before submitting."};
+    const options=await dramaOptions(api);
+    if (options.model_state!=="ready") {
+      const {model_state,model_checks,model_choices,selection_url,next_step}=options;
+      return {ok:false,status:"stopped",submitted:false,model_state,model_checks,selection_url,next_step,
+        model_choices:model_choices.filter(c=>model_checks.some(m=>m.role===c.role && m.status!=="ready" && m.status!=="optional"))};
+    }
     const result = await api.postJson<{project:{id:string}}>(root+"/create",{...input,text});
     if (!uuid.test(result?.project?.id)) throw new Error("Check the project list before retrying");
     return {...result,project_url:site+result.project.id};
@@ -356,6 +392,7 @@ export async function drama(api:ApiClient, action:string, args:string[], runtime
 
 export async function handleDramaCommand(action="",args:string[]) {
   if (["","list","--help","-h"].includes(action)) return json({fields,switches,steps,
+    models:"Check drama options for writing and image selections. Only the website can change them. Create checks again before sending text.",
     images:"Use --dry-run before upload or reference. Local image conversion preserves originals. Read image.reasons and next_step on failure.",
     edit:"For edit-script, edit-card or edit-shot, use run with one --target and --file (.txt or .md). Use --allow-upload --yes to request website review.",
     reference:"Use reference for a local shot file, run --step add-reference or remove-reference with --reference for a visible ID. One review per change.",
@@ -366,7 +403,7 @@ export async function handleDramaCommand(action="",args:string[]) {
     return json(await drama(new ApiClient({baseUrl:""}), action, args));
   const config = await loadRuntimeConfig();
   const result = await drama(new ApiClient({baseUrl:config.apiBase,token:config.token}),action,args);
-  if (["batch","export"].includes(action) && result && typeof result==="object" && "status" in result
+  if (["create","batch","export"].includes(action) && result && typeof result==="object" && "status" in result
       && (result.status==="stopped" || args.includes("--wait") && result.status!=="completed")) process.exitCode=1;
   json(result);
 }

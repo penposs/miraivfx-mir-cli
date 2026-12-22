@@ -5,6 +5,7 @@ import { Updates } from "./installer.js";
 export function local([command,action="",...args]:string[]) {
   if (!command || ["--help","-h"].includes(command)) return true;
   if (command==="auth") return ["status","logout"].includes(action);
+  if (command==="guide") return ![action,...args].includes("--available");
   const preview = args.includes("--dry-run");
   if (command==="commerce") return ["","list","--help","-h"].includes(action) || (action==="run" && preview);
   if (command==="workflow" || command==="drama") {

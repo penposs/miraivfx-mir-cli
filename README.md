@@ -4,6 +4,19 @@
 
 [安装与登录](#安装与登录) · [准备第一镜](#准备第一镜) · [下载作品](#下载作品) · [按任务查找命令](#按任务查找命令) · [English quick start](#english-quick-start)
 
+## 第一次使用
+
+可以直接告诉智能体想做什么，例如“用五张旅行照做一个短片”或“帮我比一下 5 秒、720p、纯文字视频的价格”。也可以在本机查看示例和下一步建议。
+
+```sh
+mir-cli guide
+mir-cli guide list
+mir-cli guide match --text "让一张照片动起来"
+mir-cli guide match --text "用小说做一集短剧" --available --json
+```
+
+默认离线匹配。登录后加 `--available`，按当前账号可用功能筛选。只用简短描述，避免把私密内容写入终端历史。引导不会发送描述、打开本地文件、创建草稿或启动生成。
+
 ## 安装与登录
 
 安装 Node.js 20.9 或更高版本，按 [Miraivfx 安装页](https://miraivfx.art/cli#install) 的指引安装。请保留可选依赖，以便在本机处理图片。如果 Windows PowerShell 限制脚本执行，可将命令中的 `mir-cli` 换成 `mir-cli.cmd`。
@@ -86,7 +99,7 @@ mir-cli canvas results download --canvas-id <canvas_id> --result-id <result_id> 
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 用剧本或创意创建短剧 | [一键短剧](docs/COMMANDS.md#one-click-drama) · [修改台词、分镜、参考图和视频版本](docs/COMMANDS.md#drama-edits) |
+| 用剧本或创意创建短剧 | 先用 `mir-cli drama options --json` 检查模型。选择失效时，到[短剧页](https://miraivfx.art/mvp/projects/new)重新选择。详见[一键短剧](docs/COMMANDS.md#one-click-drama) · [修改台词、分镜、参考图和视频版本](docs/COMMANDS.md#drama-edits) |
 | 制作主图、详情图、服饰片场或复刻风格 | [电商设计](docs/COMMANDS.md#commerce-design) |
 | 生成图片、音乐、旁白或视频 | [节点选择](docs/NODE_SYNC.md) · [工作流范本](docs/WORKFLOW_TEMPLATES.md) |
 | 选择画面风格、导演风格、滤镜、构图和运镜 | [视频预设](docs/COMMANDS.md#canvas-video-styles-and-presets) |

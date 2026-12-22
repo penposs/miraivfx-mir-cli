@@ -11,6 +11,8 @@ import sharp from "sharp";
 const pid=randomUUID(), rid=randomUUID(), mid=randomUUID(), version="a".repeat(64);
 const project=["--project-id",pid], scope=[...project,"--version",version], request=[...project,"--request-id",rid];
 const approved={version:1,account_policy:1,read:["drama.v1"],write:["drama.review"]};
+const options={branches:[],styles:[],model_checks:[{role:"writing",status:"ready",label:"Writer"},{role:"image",status:"optional"}],
+  model_choices:[{role:"writing",label:"Writer"},{role:"image",label:"Illustrator"}]};
 const state={project_id:pid,request_id:rid,step:"image",targets:["A","B"],submitted:0,status:"pending"};
 const view={project:{id:pid},version,artifacts:[{key:"screenplay/1",screenplay:"text"}]};
 const batch=[...scope,"--target","A","--target","B","--max-credits","10","--yes"];
@@ -27,13 +29,15 @@ test("dry run previews metadata only, creation reads exactly the selected text w
   const args=["--title","星光","--branch-id","modern_live_action_v1","--file",file,"--mode","script"];
   const preview=await drama({},"create",[...args,"--dry-run"]);
   assert.equal(preview.characters,4);
+  assert.equal(preview.model_state,"not_checked");
   assert.ok(!JSON.stringify(preview).includes("剧本原文"));
   const send=[...args,"--request-id",preview.request_id,"--yes"];
   await assert.rejects(drama({},"create",send),/allow-upload/);
   await assert.rejects(drama({getJson:async()=>({version:1})},"create",[...send,"--allow-upload"]),/not enabled/);
   let sent=0;
-  const api={getJson:async()=>approved,postJson:async(path,input)=>{
+  const api={getJson:async path=>path==="/cli/capabilities"?approved:options,postJson:async(path,input)=>{
     sent++; assert.equal(path,"/cli/drama/create"); assert.equal(input.text,"剧本原文");
+    assert.equal("models" in input,false);
     assert.equal(input.request_id,preview.request_id); assert.ok(!JSON.stringify(input).includes("actor.md"));return view;
   }};
   const result=await drama(api,"create",[...send,"--allow-upload"]);
@@ -42,6 +46,36 @@ test("dry run previews metadata only, creation reads exactly the selected text w
   await writeFile(file,new Uint8Array([255,254,0]));
   await assert.rejects(drama(api,"create",[...send,"--allow-upload"]));
   assert.equal(sent,1);
+});
+
+test("a stale model, unknown site version or invalid check never sends a script",async t=>{
+  const file=join(await folder(t),"private.md");
+  await writeFile(file,"仅在本地");
+  const args=["--title","短剧","--mode","script","--branch-id","modern_live_action_v1","--file",file,
+    "--request-id",rid,"--allow-upload","--yes"];
+  let current=options;
+  const api={getJson:async path=>{
+    if(path==="/cli/capabilities")return approved;
+    assert.equal(path,"/cli/drama/options");
+    return current;
+  },postJson:async()=>assert.fail("unexpected script submission")};
+  assert.equal((await drama(api,"options",[])).model_state,"ready");
+  for(const [writing,image,role] of [["unavailable","optional","writing"],["missing","ready","writing"],["ready","unavailable","image"]]){
+    current={...options,model_checks:[{role:"writing",status:writing,label:"Writer"},{role:"image",status:image,label:"Illustrator"}],
+      model_choices:options.model_choices.map(c=>({...c,id:"private-id"}))};
+    const result=await drama(api,"create",args);
+    assert.equal(result.submitted,false);
+    assert.equal(result.model_state,"needs_selection");
+    assert.deepEqual(result.model_choices,options.model_choices.filter(c=>c.role===role));
+    assert.doesNotMatch(JSON.stringify(result),/仅在本地|private-id/);
+  }
+  for(current of [{branches:[],styles:[]},{...options,model_checks:[]},{...options,model_choices:[]},
+    {...options,model_checks:[options.model_checks[0],options.model_checks[0]]}]){
+    const result=await drama(api,"create",args);
+    assert.equal(result.model_state,"unknown");
+    assert.equal(result.submitted,false);
+  }
+  await assert.rejects(drama(api,"create",[...args,"--model","custom"]),/Unexpected/);
 });
 
 test("local validation rejects unknown steps, targets, duplicate flags and direct approval",async()=>{

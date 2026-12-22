@@ -1,7 +1,7 @@
 interface:
   display_name: "Miraivfx MIR CLI"
-  short_description: "Work with Miraivfx canvases and one-click dramas"
-  default_prompt: "Use $miraivfx-mir-cli to inspect my Miraivfx project, prepare the requested canvas or one-click drama step, and show me the review link before generation."
+  short_description: "Find a MiraiVFX workflow, compare prices and prepare drafts"
+  default_prompt: "Use $miraivfx-mir-cli to match my goal to a MiraiVFX workflow. Ask only for missing details and show me a plan before uploading or changing anything."
 
 policy:
   allow_implicit_invocation: true

@@ -4,6 +4,22 @@
 
 Replace bracketed values such as `<canvas_id>` with your own IDs. Run `mir-cli --help` for an overview. Use `--dry-run` where available to preview a change. Saving a draft and starting generation are separate actions.
 
+## First steps and scene matching
+
+```sh
+mir-cli guide --lang en
+mir-cli guide list --available --lang en --json
+mir-cli guide show image --available --json
+mir-cli guide match --text "Make a travel video from five photos" --lang en --json
+mir-cli guide match --text "视频生成多少钱" --available --json
+```
+
+If you know the goal, use `show` with a scene ID from `list --json`. This needs no user text. For keyword suggestions use `match` with a short, non-sensitive description of up to 500 characters. The terminal may retain command arguments. Matching uses local Chinese and English keywords. Language defaults to Chinese. The guide does not read source files, upload the description, run a suggested command or start a job.
+
+Offline `scope=examples` describes public examples. Add `--available` to filter by the signed-in account's visible capabilities, canvas controls and model catalog. This uses the normal online checks. Project access, model-specific settings and website approval still apply.
+
+`list` returns examples. A `matched` result includes a suggested first step and up to two questions. Use prior answers and ask only what is still unknown. The optional `lookup` is a hint for a separate read-only step. For `price_mode=compare`, preserve all user selections when calling `canvas prices`. For `clarify`, ask about the intended result. For `unavailable`, stop. Never treat a match as permission to act.
+
 ## Commerce design
 
 Use a project you own. `mir-cli commerce list --json` is offline. Look up model keys with `mir-cli commerce options --mode clothing --json`. Use a text model key for planning and an image model key for generation. For free creation without references add `--text-only` to options. Use image ratios and resolutions offered for your selection.
@@ -34,7 +50,9 @@ For product images, use `--directions 1` to `3` on the first step. For example, 
 
 ## One-click drama
 
-Use the website to select the account's creative models first. `drama options` lists available drama branches and visual styles. Set a style when creating a project or choose one in the website before extracting assets.
+Run `drama options` before sending any text. It lists branches, styles and the model names shown on the [website](https://miraivfx.art/mvp/projects/new). Check `model_state` and the individual `model_checks`. A writing model is required. An empty image selection is optional, but a saved selection that is no longer available needs attention. Use `model_choices` for the affected role only. Let the user choose on the website, then check again. Set a style when creating a project or choose one on the website before extracting assets.
+
+`create --dry-run` stays local and reports `not_checked`. With upload permission, `create` checks the current selection again before sending text. If the site cannot confirm it, the command exits unsuccessfully without sending the draft. An older site may return `unknown`. Do not retry automatically or switch to a different endpoint.
 
 ```sh
 mir-cli drama list --json

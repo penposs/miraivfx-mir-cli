@@ -67,8 +67,7 @@ function canonical(v:unknown):unknown {
   return v;
 }
 
-async function check(api:ApiClient,against?:string){
-  if(against && !/^[a-f0-9]{64}$/.test(against))throw new Error("Use a fingerprint from a previous check");
+export async function accountChoices(api:Pick<ApiClient,"getJson">){
   const caps=await api.getJson<{read:string[];write:string[];generation:string;account_policy:number;version:number}>("/cli/capabilities");
   if(caps.version!==1 || caps.account_policy!==1 || caps.generation!=="review_in_browser"
       || !Array.isArray(caps.read) || !Array.isArray(caps.write)) throw new Error("Unsupported site capabilities");
@@ -77,6 +76,12 @@ async function check(api:ApiClient,against?:string){
     api.getJson<{data:{safe_canvas_node_types:string[]}}>("/canvas/capabilities"),
     api.getJson<{data:{models:{id:string;label:string;task:string}[]}}>("/canvas/models")
   ]);
+  return {caps,available,canvas,modelList};
+}
+
+async function check(api:ApiClient,against?:string){
+  if(against && !/^[a-f0-9]{64}$/.test(against))throw new Error("Use a fingerprint from a previous check");
+  const {available,canvas,modelList}=await accountChoices(api);
   const nodes=[...canvas.data.safe_canvas_node_types].sort();
   const models=[...modelList.data.models].sort((a,b)=>a.id.localeCompare(b.id));
   const read=[...available.read].sort(), write=[...available.write].sort();

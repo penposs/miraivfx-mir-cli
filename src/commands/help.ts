@@ -2,6 +2,10 @@ export function printHelp(): void {
   console.log(`mir-cli
 
 Usage:
+  mir-cli guide
+  mir-cli guide list --available --json
+  mir-cli guide show image --available --json
+  mir-cli guide match --text "Turn my photo into a short video" --lang en --json
   mir-cli auth login
   mir-cli updates check --json
   mir-cli updates install --version <version> --confirm  (only after approval of that version)

@@ -89,6 +89,35 @@ test("ask for missing comparison inputs without silently applying defaults",asyn
   assert.deepEqual(api.calls[0],{task:'video',duration:10,resolution:"1080p",generate_audio:false,selection:"mdl_first"});
 });
 
+test("Chinese and English prompts ask for exactly the missing comparison inputs",async()=>{
+  const uid="b90a008f-7eb0-4df5-9876-b11111111111";
+  const cases=[
+    [["--duration","5"],["references","resolution"]],
+    [["--resolution","720p"],["references","duration"]],
+    [["--duration","5","--resolution","720p"],["references"]],
+    [["--no-reference"],["duration","resolution"]],
+    [["--project-id",uid,"--asset-id",uid,"--duration","5"],["resolution"]],
+    [["--resolution","720p","--no-reference"],["duration"]],
+    [["--ratio","16:9"],["references","duration","resolution"]],
+    [["--task","image","--count","2"],["references"]],
+  ];
+  for(const [args,expected] of cases){
+    const api=fixture(args.includes("image")?"image":"video");
+    const result=await canvasPrices(api,"prices",args);
+    assert.equal(result.status,"needs_inputs");
+    assert.deepEqual(result.missing,expected);
+    for(const [key,zh,en] of [
+      ["references",/参考/,/reference|upload|asset-id|project-id/i],
+      ["duration",/秒|时长/,/duration|seconds|length/i],
+      ["resolution",/分辨率/,/resolution/i],
+    ]){
+      assert.equal(zh.test(result.message),expected.includes(key));
+      assert.equal(en.test(result.next),expected.includes(key));
+    }
+    assert.equal(api.calls.length,0);
+  }
+});
+
 test("quote one clip with selected uploads and an explicit target, never upload or generate",async()=>{
   const api=fixture(), uid="b90a008f-7eb0-4df5-9876-b11111111111";
   const result=await canvasPrices(api,"estimate",["--model","mdl_first","--project-id",uid,"--asset-id",uid,"--ratio","16:9"]);
