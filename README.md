@@ -233,6 +233,19 @@ mir-cli canvas templates show multi-reference-video --json
 
 The other templates are `story-script` and `music-generation`. They explain which nodes to create and how to connect them, with adaptable prompts and references. Generation uses `image`, `seedance2`, `agent`, or `suno`; material/result nodes are different. The blueprints exclude historical results from their setup commands and work without login. See [workflow templates](docs/WORKFLOW_TEMPLATES.md).
 
+### 画布生图和视频比价
+
+```sh
+mir-cli canvas prices --task video --json
+mir-cli canvas prices --task video --no-reference --duration 10 --resolution 1080p --ratio 16:9 --json
+mir-cli canvas prices --task image --no-reference --json
+mir-cli canvas estimate --task video --model <model_id> --duration 5 --resolution 720p --json
+```
+
+先选参考素材、时长和分辨率。已有素材用 `--project-id <project_id> --asset-id <asset_id>`，多份素材按顺序重复 `--asset-id`。没有参考素材时用 `--no-reference`。生图无需时长。条件不全时，`needs_inputs` 会列出待选项和模型。
+
+按同一组条件逐个向画布询价。配置价按一次运行显示，预扣、起价或区间按节点含义显示。不支持当前条件的模型保留在列表中，缺价不算免费。仅查价，不上传、不生成、不扣费。
+
 Read supported canvas nodes, models, and parameters:
 
 ```powershell

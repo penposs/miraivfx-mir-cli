@@ -297,6 +297,23 @@ mir-cli canvas models --task audio --json
 mir-cli canvas models --task llm --json
 ```
 
+### Canvas image and video prices and estimates
+
+```sh
+mir-cli canvas prices --task image --no-reference --json
+mir-cli canvas prices --task video --project-id <project_id> --asset-id <asset_id> --duration 10 --ratio 16:9 --resolution 1080p --json
+mir-cli canvas estimate --model <model_id> --duration 5 --resolution 720p --generate-audio --json
+mir-cli canvas estimate --model <model_id> --project-id <project_id> --asset-id <asset_id> --json
+```
+
+For comparison, ask which reference assets to use or confirm text only (`--no-reference`). Ask for duration and resolution for video (the default task). `needs_inputs` lists missing controls and available models without requesting any quotes. Avoid uploading anything without permission.
+
+`prices` obtains one live quote at a time using the supplied controls or each model's defaults. Results sort by the displayed amount. Unavailable rows and incompatible options stay in the list without an amount. Stop on account or rate-limit errors. A missing quote is never zero. Use `--model` for one choice. Use the same settings and references to compare clips.
+
+`estimate` requires one current model ID. The returned `estimated_credits` is for one configured run. Only `kind=price` includes `unit_price_credits` per run. Other kinds report an estimate, precharge, starting price or free. For `range`, report `estimated_range` separately from the reserved amount. Refresh the quote if settings change. Confirm the current amount on the website before generating.
+
+Options depend on the model. Use `--generate-audio` or `--no-audio`, `--first-last-frames`, `--video-purpose`, `--frames`, `--draft` and `--prompt` only when offered. For references, repeat `--asset-id` in order with a single project. Use existing uploads belonging to the signed-in account. Image options include `--resolution`, `--ratio`, `--size`, `--count`, `--quality`, `--num-layers` and `--gif`. See `canvas prices --help`. A prompt or draft requires one explicit model. Neither command uploads, writes a canvas, starts a generation or spends credits.
+
 Agents should read model metadata before choosing model names or parameters.
 
 ## Uploads

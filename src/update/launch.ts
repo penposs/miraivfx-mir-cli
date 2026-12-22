@@ -14,7 +14,7 @@ export function local([command,action="",...args]:string[]) {
       : ["create","upload","reference","run"].includes(action));
   }
   if (command!=="canvas") return false;
-  if (action==="presets") return args.includes("--help");
+  if (["presets","prices","estimate"].includes(action)) return args.includes("--help");
   if (action==="templates" || (action==="node" && args[0]==="types")) return true;
   if (action==="upload") return preview;
   if (action==="node" && args[0]==="add") return preview && !hasFlag(args,"--group-title")

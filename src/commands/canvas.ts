@@ -16,6 +16,7 @@ import { getVCameraCapabilities } from "../v-camera/contract.js";
 import { handleLocalSceneCommand, LOCAL_SCENE_COMMANDS } from "./v-camera-scene.js";
 import { handleTemplatesCommand } from "./templates.js";
 import { setVideoPresets, videoPresets } from "../canvas/video-presets.js";
+import { priceHelp, canvasPrices } from "../canvas/prices.js";
 import { isDiscountVideoModel, resolveReferenceInputs, validateVideoReferences } from "../canvas/reference-inputs.js";
 
 export async function canvasUpload(api: ApiClient, args: string[]) {
@@ -42,6 +43,10 @@ export async function canvasUpload(api: ApiClient, args: string[]) {
 
 export async function handleCanvasCommand(subcommand = "", args: string[]): Promise<void> {
   const asJson = hasFlag(args, "--json");
+  if (["prices","estimate"].includes(subcommand) && hasFlag(args,"--help")) {
+    text(priceHelp);
+    return;
+  }
   if (subcommand === "templates") {
     await handleTemplatesCommand(args);
     return;
@@ -128,6 +133,10 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     return;
   }
 
+  if (subcommand === "prices" || subcommand === "estimate") {
+    json(await canvasPrices(api, subcommand, args));
+    return;
+  }
   if (subcommand === "models") {
     const task = getFlagValue(args, "--task") ?? "all";
     const query = task === "all" ? "" : `?task=${encodeURIComponent(task)}`;
@@ -312,7 +321,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     throw new Error("Unsupported command. Use workflow apply to prepare a draft, then workflow run for browser review");
   }
 
-  text("Usage: mir-cli canvas <list|create|open|capabilities|models|templates|inspect|upload|node|group|v-camera>");
+  text("Usage: mir-cli canvas <list|create|open|capabilities|models|prices|estimate|templates|inspect|upload|node|group|v-camera>");
 }
 
 const MATERIAL_NODE_TYPES = new Set(["image-item", "video-item", "audio", "file", "text"]);
