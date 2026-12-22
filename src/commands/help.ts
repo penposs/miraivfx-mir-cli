@@ -10,6 +10,11 @@ Usage:
   mir-cli updates check --json
   mir-cli updates install --version <version> --confirm  (only after approval of that version)
   mir-cli updates status --json
+  mir-cli generate --help
+  mir-cli generate preview --canvas-id UUID --node-id ID --task image|video --model ID --prompt TEXT --json
+  mir-cli generate execute --request-id UUID --confirm --json  (only after approval in chat)
+  mir-cli generate status --request-id UUID --json
+  mir-cli workflow skill --skill-id ID --language zh --json
   mir-cli workflow check --json
   mir-cli workflow presenter --json
   mir-cli workflow upload-files --project-id <id> --file <path> --file <path> --dry-run --json
@@ -114,5 +119,5 @@ Use --dry-run to check a photo before uploading it. Conversions leave the origin
 Read image.source, image.output and image.reasons before upload. On failure follow next_step and keep the original.
 
 Run mir-cli canvas templates list --json to browse four offline examples. Choose one to see its nodes and connections.
-Review the inputs and price in your browser before starting generation. Choose a canvas to download its completed results.`);
+Review the inputs and price in chat for generate preview, or in the browser for workflow run. Choose a canvas to download its completed results.`);
 }

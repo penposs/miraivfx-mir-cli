@@ -1,6 +1,6 @@
 # Miraivfx MIR CLI
 
-在终端里整理素材、搭建画布、制作短剧和电商图，或让 AI 助手按你的分镜准备草稿。开始生成前，在 Miraivfx 网页核对账号、素材、模型和预计消耗。
+在终端里整理素材、搭建画布、制作短剧和电商图，或让 AI 助手按你的分镜准备草稿。支持的图片和视频任务可以直接在助手对话里核对模型、参数和预计消耗，确认后再提交。
 
 [安装与登录](#安装与登录) · [准备第一镜](#准备第一镜) · [下载作品](#下载作品) · [按任务查找命令](#按任务查找命令) · [English quick start](#english-quick-start)
 
@@ -77,6 +77,25 @@ mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "她走过长
 
 预览不会改动画布。确认后，在同一条命令中将 `--dry-run` 换成 `--yes` 保存节点。记下返回的 `node_id`。如果要给同一镜头加角色图、场景图或音频，可按[分镜与参考素材指南](docs/STORYBOARD_WORKFLOWS.md)连接素材。
 
+### 在助手对话中确认生图或视频
+
+让助手使用技能广场的技能时，可以直接说“用脚本转分镜整理这段剧本，先给我看分镜，出图前确认模型和费用”。助手可在当前对话里整理文字和提示词，后续任务可以继续用这些内容。
+
+已有图片或视频生成节点时，先用 `mir-cli canvas prices --task image --json` 或 `--task video` 选择模型。用下列命令预览一次生成。只使用命令中明确指定的提示词、参数和素材，不会自动带入画布连线。
+
+```sh
+mir-cli generate preview --canvas-id <画布编号> --node-id <节点编号> --task image --model <模型编号> --prompt "雨夜，海边车站的暖灯" --json
+```
+
+核对模型全名、参数、提示词、参考素材顺序、数量和积分。预扣和估算金额可能与最终结算不同。确认本次方案后，助手才可提交。编号 10 分钟内有效，只能使用一次。修改方案或重新生成需要再次预览并确认。
+
+```sh
+mir-cli generate execute --request-id <预览编号> --confirm --json
+mir-cli generate status --request-id <预览编号> --json
+```
+
+提交超时先查状态，避免重复生成。成功后用返回的 `result_id` 下载。暂不支持对话确认的任务仍可在网页操作。
+
 ### 在网页确认生成
 
 ```sh
@@ -145,7 +164,7 @@ mir-cli canvas models --task video --json
 mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "A train crosses a bridge at dawn." --dry-run --json
 ```
 
-Review the draft and replace `--dry-run` with `--yes` to save it. Use the returned node ID to open the canvas. Check the inputs and price in your browser before starting generation.
+Review the draft and replace `--dry-run` with `--yes` to save it. Use the returned node ID to open the canvas. For supported image and video nodes, use [chat approval](docs/COMMANDS.md#marketplace-skills-and-generation-in-chat) to review the complete prompt, model, settings and credits in your conversation. For browser review, use the commands below.
 
 ```sh
 mir-cli workflow run --canvas-id <canvas_id> --node-id <node_id> --open --json

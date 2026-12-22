@@ -1,3 +1,4 @@
+import { handleGenerate } from "./commands/generate.js";
 import { handleCommerce } from "./commands/commerce.js";
 import { handleDramaCommand } from "./commands/drama.js";
 import { handleAuthCommand } from "./commands/auth.js";
@@ -18,6 +19,7 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  if (command === "generate") return handleGenerate(subcommand, rest);
   if (command === "guide") return handleGuide(argv.slice(1));
   if (command === "commerce") return handleCommerce(subcommand, rest);
   if (command === "drama") return handleDramaCommand(subcommand, rest);

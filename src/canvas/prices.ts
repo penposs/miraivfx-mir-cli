@@ -16,7 +16,7 @@ export const priceHelp = [
 ].join("\n");
 
 type Choice = { selection: string; display_name: string };
-type Amount = { estimated_credits: number; kind: string; duration?: number; resolution?: string;
+export type Amount = { estimated_credits: number; kind: string; duration?: number; resolution?: string;
   ratio?: string; low?: number; high?: number };
 const id = /^mdl_[a-zA-Z0-9]{1,64}$/;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -35,7 +35,7 @@ const options = new Map([
   ["--project-id","project_id"], ["--asset-id","assets"], ["--prompt","prompt"], ["--model","selection"],
 ]);
 
-function parse(args:string[]) {
+export function parse(args:string[]) {
   const fields:Record<string,unknown> = {};
   const assets:string[] = [];
   for (let i=0;i<args.length;i++) {
@@ -71,7 +71,7 @@ function parse(args:string[]) {
   return fields;
 }
 
-function price(q:Amount) {
+export function price(q:Amount) {
   const money=(x:unknown)=>typeof x==="number" && Number.isFinite(x) && x>=0;
   if (!q || !["price","precharge","estimate","starting_at","free","range"].includes(q.kind) ||
       !money(q.estimated_credits) || q.kind==="free" && q.estimated_credits!==0 ||

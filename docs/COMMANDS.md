@@ -4,6 +4,25 @@
 
 Replace bracketed values such as `<canvas_id>` with your own IDs. Run `mir-cli --help` for an overview. Use `--dry-run` where available to preview a change. Saving a draft and starting generation are separate actions.
 
+## Marketplace skills and generation in chat
+
+Use `mir-cli workflow skills --search "分镜" --json` and `mir-cli workflow skill --skill-id <id> --language zh --json` to read a published skill. Use `en` for English. Work through the creative instructions in the conversation. Reuse the text and prompts in later steps.
+
+When `workflow capabilities` lists `generate.confirm.v1`, select a supported model with `canvas prices --task image` or `--task video`. Choose an existing image or video generation node on your canvas. Include the full prompt and controls for this run. Connections and saved node settings are not copied. For references, include `--project-id` and repeat `--asset-id` in order with uploads from that project.
+
+```sh
+mir-cli generate preview --canvas-id <canvas> --node-id <node> --task video --model <id> --duration 5 --ratio 16:9 --prompt "A train arrives at dusk" --json
+```
+
+Show the complete model name and ID, destination, prompt, ordered references, effective settings, quantity and quoted credits. Explain any hold, range or estimate. Stop for explicit approval in chat. One approval covers only that request, including its displayed image count. Each request expires after ten minutes. Obtain a fresh preview and approval for changes or a requested rerun.
+
+```sh
+mir-cli generate execute --request-id <request> --confirm --json
+mir-cli generate status --request-id <request> --json
+```
+
+If the connection drops, check status by the same request ID. Never repeat an uncertain submission. Download a completed output with `canvas results download` using its canvas and result IDs. Use the usual website flow for unsupported models and other media types.
+
 ## First steps and scene matching
 
 ```sh
