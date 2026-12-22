@@ -58,6 +58,8 @@ Usage:
   mir-cli canvas templates list --task video --json
   mir-cli canvas templates show multi-reference-video --json
   mir-cli canvas models --task image --json
+  mir-cli canvas prices --task image --json
+  mir-cli canvas prices --task video --json
   mir-cli canvas prices --task image --no-reference --json
   mir-cli canvas prices --task video --duration 10 --resolution 1080p --no-reference --json
   mir-cli canvas estimate --task video --model <model_id> --duration 10 --ratio 16:9 --resolution 720p --json

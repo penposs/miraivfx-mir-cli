@@ -44,12 +44,15 @@ mir-cli canvas presets compose --prompt "她走过长廊，停在窗边" --style
 
 ```sh
 mir-cli canvas prices --task video --json
+mir-cli canvas prices --task image --json
 mir-cli canvas prices --task video --no-reference --duration 10 --resolution 1080p --ratio 16:9 --json
 mir-cli canvas prices --task image --no-reference --json
 mir-cli canvas estimate --task video --model <model_id> --duration 5 --resolution 720p --json
 ```
 
-比较视频时，先选参考素材、时长和分辨率。已有素材用 `--project-id <project_id> --asset-id <asset_id>`，多份素材按顺序重复 `--asset-id`。没有参考素材时用 `--no-reference`。生图无需时长。条件不全时，`needs_inputs` 会列出待选项和模型。
+只选生图或视频时，先预览最多 6 款模型的实时价格。每款模型按自己的默认设置查价，不使用参考素材。站点经常推出限时优惠，选定素材和参数后可重新查询并对比最新价格。
+
+详细比价时，已有素材用 `--project-id <project_id> --asset-id <asset_id>`，多份素材按顺序重复 `--asset-id`。没有参考素材时用 `--no-reference`。视频还需指定时长和分辨率。条件不全时，`needs_inputs` 会列出待选项和模型。
 
 请用相同的素材和参数比较每次生成所需的积分。预扣积分、起价和预估区间会分别显示。没有报价的模型仍在列表中，空白不代表免费。查价不会上传文件、生成作品或扣费。
 

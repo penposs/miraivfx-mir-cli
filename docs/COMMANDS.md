@@ -306,13 +306,17 @@ Choose a `model_id` from the current list and pass it to `--model`. Check the av
 ### Canvas image and video prices and estimates
 
 ```sh
+mir-cli canvas prices --task image --json
+mir-cli canvas prices --task video --json
 mir-cli canvas prices --task image --no-reference --json
 mir-cli canvas prices --task video --project-id <project_id> --asset-id <asset_id> --duration 10 --ratio 16:9 --resolution 1080p --json
 mir-cli canvas estimate --model <model_id> --duration 5 --resolution 720p --generate-audio --json
 mir-cli canvas estimate --model <model_id> --project-id <project_id> --asset-id <asset_id> --json
 ```
 
-Choose the same references for each model or use `--no-reference` for text only. For video (the default), include duration and resolution. `needs_inputs` lists missing controls and available models without requesting any quotes.
+With only the task selected, `prices` returns a live `preview` of up to six examples using each model's own defaults without references. Show the settings beside each amount and include the promotion reminder in `next`. If no sample is available, `unavailable` has an empty list.
+
+For a detailed comparison choose the same references for each model or use `--no-reference` for text only. For video (the default), include duration and resolution. For partial selections `needs_inputs` lists missing controls and available models without requesting any quotes.
 
 `prices` obtains one live quote at a time using the supplied controls or each model's defaults. Results sort by the displayed amount. Unavailable rows and incompatible options stay in the list without an amount. If prompted, sign in again or wait before retrying. A missing quote is never zero. Use `--model` for one choice. Use the same settings and references to compare clips.
 

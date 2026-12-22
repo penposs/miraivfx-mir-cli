@@ -9,6 +9,7 @@ export const priceHelp = [
   "  --gif --gif-size VALUE --frame-count N --frame-duration-ms N --complexity VALUE --background VALUE --image-version VALUE",
   "Both: --resolution VALUE --ratio VALUE",
   "  --project-id UUID --asset-id UUID (repeat in order) --prompt TEXT",
+  "With only --task, prices previews up to six live examples at each model's defaults, without uploads.",
   "Compare with the same chosen uploads or --no-reference. Video comparison needs --duration and --resolution.",
   "Use one model for a prompt or draft. Querying never uploads files or starts a generation.",
   "Use the canvas amount for one configured run. Holds, ranges and starting prices are not final charges.",
@@ -85,6 +86,21 @@ function price(q:Amount) {
     ...(q.kind==="range" ? {estimated_range:{low:q.low,high:q.high}} : {})};
 }
 
+// Pick examples only from the signed-in canvas catalog. Prefer different
+// model families and text-only workflows. Never rely on a stored price or ID.
+function examples(choices:Choice[]) {
+  const families=new Set<string>();
+  const first:Choice[]=[], rest:Choice[]=[];
+  for (const choice of choices) {
+    const name=choice.display_name.toLowerCase();
+    if (/图生|多参|首尾帧|放大|替换|拆分|视频参考|\bi2[iv]\b/.test(name)) continue;
+    const family=name.match(/^[a-z]+|^[\u4e00-\u9fff]+/)?.[0] ?? name;
+    if (families.has(family)) rest.push(choice);
+    else { families.add(family); first.push(choice); }
+  }
+  return [...first,...rest].slice(0,12);
+}
+
 export async function canvasPrices(api:ApiClient, command:string, args:string[]) {
   const {selection,noReference,...input}=parse(args);
   if ((command==="estimate" || selection!==undefined) && (typeof selection!=="string" || !id.test(selection)))
@@ -99,7 +115,8 @@ export async function canvasPrices(api:ApiClient, command:string, args:string[])
     throw Error("Invalid website canvas catalog.");
   const choices=models.filter(m=>!selection || m.selection===selection);
   if (selection && !choices.length) throw Error("This canvas model is not currently available.");
-  if (!selection) {
+  const preview=!selection && !noReference && Object.keys(input).length===1;
+  if (!selection && !preview) {
     const missing=[];
     if (!noReference && !input.assets) missing.push("references");
     if (input.task==="video") {
@@ -117,17 +134,30 @@ export async function canvasPrices(api:ApiClient, command:string, args:string[])
     };
   }
   const rows=[];
-  for (const choice of choices) {
+  for (const choice of preview ? examples(choices) : choices) {
     const model={model_id:choice.selection,display_name:choice.display_name,task:input.task};
     try {
       const q=await api.postJson<Amount>("/cli/canvas-quote",{selection:choice.selection,...input});
-      rows.push({...model,status:"quoted",...price(q)});
+      const amount=price(q);
+      if (preview && (amount.kind==="free" || !amount.estimated_credits ||
+          (input.task==="video" && (!amount.duration || !amount.resolution)))) continue;
+      rows.push({...model,status:"quoted",...amount});
+      if (preview && rows.length===6) break;
     } catch (error) {
       if (selection || !(error instanceof ApiHttpError) || ![400,404,409,422,502,503].includes(error.status)) throw error;
+      if (preview) continue;
       rows.push({...model,status:[400,422].includes(error.status) ? "check_parameters_or_references" : "unavailable"});
     }
   }
   if (command==="estimate") return rows[0];
   const rank=(row:{status:string;estimated_credits?:number})=>row.estimated_credits ?? Infinity;
+  if (preview) return {
+    status:rows.length ? "preview" : "unavailable", task:input.task, currency:"credits",
+    basis:"model_defaults_without_references", models:rows.sort((a,b)=>rank(a)-rank(b)),
+    message:rows.length ? "部分模型的实时价格预览，按各自默认设置、无参考素材查价。" : "暂时没有可展示的默认报价。",
+    next:input.task==="video"
+      ? "站点经常推出限时优惠，实际价格可能有所变化。请告诉我您想生成的视频时长、分辨率，并提供参考素材（如有），我来帮您查询并对比最新价格。"
+      : "站点经常推出限时优惠，实际价格可能有所变化。请告诉我您想生成的图片尺寸、数量，并提供参考图（如有），我来帮您查询并对比最新价格。",
+  };
   return {currency:"credits",models:rows.sort((a,b)=>rank(a)-rank(b))};
 }

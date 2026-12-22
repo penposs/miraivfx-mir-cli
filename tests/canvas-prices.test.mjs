@@ -21,15 +21,62 @@ function fixture(task="video") {
       calls.push(body);
       if(body.selection==="mdl_second")throw new ApiHttpError(422);
       return body.selection==="mdl_third"?{kind:"free",estimated_credits:0}:
-        {kind:"precharge",estimated_credits:41,duration:10,private:"hidden"};
+        {kind:"precharge",estimated_credits:41,resolution:"720p",duration:10,private:"hidden"};
     }
   };
 }
 
-test("ask for comparable inputs before requesting any quotes",async()=>{
+test("live previews sample both catalogs without sending user material or inventing prices",async()=>{
+  for(const task of ["image","video"]){
+    const api=fixture(task);
+    const result=await canvasPrices(api,"prices",["--task",task,"--json"]);
+    assert.equal(result.status,"preview");
+    assert.equal(result.models.length,1);
+    assert.equal(result.models[0].estimated_credits,41);
+    assert.match(result.next,/限时优惠.*最新价格/);
+    assert.match(result.next,task==="image"?/图片尺寸/:/视频时长/);
+    assert.doesNotMatch(JSON.stringify(result),/hidden|mdl_second|mdl_third/);
+    assert.deepEqual(api.calls.map(c=>Object.keys(c).sort()),Array(3).fill(["selection","task"]));
+    const none=await canvasPrices({...api,postJson:async()=>{throw new ApiHttpError(502)}},"prices",["--task",task]);
+    assert.equal(none.status,"unavailable");
+    assert.deepEqual(none.models,[]);
+  }
+});
+
+test("preview is bounded, respects authorization and uses actual returned settings",async()=>{
   const api=fixture();
-  const table=await canvasPrices(api,"prices",["--json"]);
-  assert.deepEqual(table.missing,["references","duration","resolution"]);
+  const models=Array.from({length:30},(_,i)=>({display_name:"Model "+i,selection:"mdl_"+i}));
+  models[24].display_name="Another family";
+  const get=api.getJson;
+  api.getJson=async p=>p.includes("canvas-prices")?{models}:get(p);
+  let calls=0;
+  api.postJson=async(path,body)=>{
+    assert.equal(path,"/cli/canvas-quote");
+    assert.deepEqual(body,{selection:body.selection,task:"video"});
+    if(++calls===1) return {kind:"estimate",estimated_credits:99};
+    return {kind:"precharge",estimated_credits:25-calls,duration:5,resolution:"720p"};
+  };
+  const result=await canvasPrices(api,"prices",[]);
+  assert.equal(result.models.length,6);
+  assert.equal(calls,7);
+  assert.equal(result.models[5].display_name,"Another family");
+  assert.equal(result.models[0].estimated_credits,18);
+  assert.equal(result.models[0].resolution,"720p");
+  assert.equal(result.models[0].duration,5);
+  calls=0;
+  await canvasPrices({...api,postJson:async()=>{calls++;throw new ApiHttpError(422)}},"prices",[]);
+  assert.equal(calls,12);
+  for(const status of [401,403,429]){
+    calls=0;
+    await assert.rejects(canvasPrices({...api,postJson:async()=>{calls++;throw new ApiHttpError(status)}},"prices",[]));
+    assert.equal(calls,1);
+  }
+});
+
+test("ask for missing comparison inputs without silently applying defaults",async()=>{
+  const api=fixture();
+  const table=await canvasPrices(api,"prices",["--duration","5","--json"]);
+  assert.deepEqual(table.missing,["references","resolution"]);
   assert.equal(table.status,"needs_inputs");
   assert.equal(table.models.length,3);
   assert.equal(api.calls.length,0);

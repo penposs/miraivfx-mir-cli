@@ -7,7 +7,8 @@ description: Use mir-cli from Codex, WorkBuddy or Claude Code to prepare Miraivf
 
 ## Canvas image and video prices
 
-- When asked for prices, first ask which reference materials to use, or confirm text only. For video also ask for duration and resolution. Reuse selected uploads, or ask before uploading local files. Use `canvas prices --task image` or `--task video`. If `needs_inputs` is returned, ask only for missing inputs. Never invent a default for comparison.
+- For a general price question, run `mir-cli canvas prices --task image --json` or `mir-cli canvas prices --task video --json` first. Show only the returned live examples with their quote kinds, resolutions and video durations. Label them as separate model defaults without references. End with the promotion reminder and invitation in `next` in the user's language. Do not claim a discount is active. If unavailable, say so and never invent an amount.
+- For a detailed comparison, confirm references or text only, and video duration and resolution. Reuse selected uploads, or ask before uploading local files. If `needs_inputs` is returned, ask only for missing inputs. Never invent a default for comparison.
 - Compare the same settings with `mir-cli canvas prices --task video --no-reference --duration 10 --resolution 1080p --ratio 16:9 --json`. For references replace `--no-reference` with `--project-id` and repeated `--asset-id`. Keep unavailable models separate. Report fixed prices per run, never infer a per-second or per-image price. Never silently change the settings or use a different model.
 - For a single model use `mir-cli canvas estimate --model <model_id> --duration 5 --json`. Specify the user's actual settings and only chosen references with `--project-id` and repeated `--asset-id`. Do not upload to compare without permission. Report the kind, range and hold separately. Refresh on changes. A quote never authorizes generation.
 
