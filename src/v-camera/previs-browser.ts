@@ -33,7 +33,7 @@ export async function openPrevisBrowser(project: VCameraProject, options: Previs
     try {
       await page.waitForFunction(() => (window as any).mirVCameraPrevis?.version === 1, undefined, { timeout: 60000 });
     } catch {
-      throw new Error(`Previs bridge unavailable at ${url.origin}. Run the updated frontend and pass --app-url; a published older frontend cannot render this scene.`);
+      throw new Error("Could not open the Virtual Shoot preview. Check your connection to Miraivfx and try again.");
     }
     if (new URL(page.url()).origin !== url.origin) throw new Error("Unexpected preview destination");
     await page.evaluate(async (scene) => (window as any).mirVCameraPrevis.load(scene), project);

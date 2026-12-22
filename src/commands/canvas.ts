@@ -1,4 +1,5 @@
 import { NODE_TITLES, NODE_ACTION_ALIASES, assertCurrentNodeType, assertCurrentNodeAction, nodeCatalog, currentCanvasCapabilities } from "../canvas/node-catalog.js";
+import { normalizeModels, type ModelsResponse } from "../canvas/model-catalog.js";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { prepareUpload, postUpload, uploadDigest } from "../core/upload.js";
@@ -17,7 +18,7 @@ import { handleLocalSceneCommand, LOCAL_SCENE_COMMANDS } from "./v-camera-scene.
 import { handleTemplatesCommand } from "./templates.js";
 import { setVideoPresets, videoPresets } from "../canvas/video-presets.js";
 import { priceHelp, canvasPrices } from "../canvas/prices.js";
-import { isDiscountVideoModel, resolveReferenceInputs, validateVideoReferences } from "../canvas/reference-inputs.js";
+import { resolveReferenceInputs, validateVideoReferences } from "../canvas/reference-inputs.js";
 
 export async function canvasUpload(api: ApiClient, args: string[]) {
   const preview = hasFlag(args, "--dry-run");
@@ -52,8 +53,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
     return;
   }
   if (subcommand === "node" && args[0] === "types") {
-    const { retired_node_types, ...catalog } = nodeCatalog();
-    json(catalog);
+    json(nodeCatalog());
     return;
   }
   if (subcommand === "node") assertCurrentNodeAction(args[0] ?? "");
@@ -128,8 +128,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
   if (subcommand === "capabilities") {
     const response = await api.getJson<CapabilitiesResponse>("/canvas/capabilities");
     if (response.success === false) throw new Error("Could not read canvas capabilities");
-    const { retired_node_types, server_safe_canvas_node_types, ...visible } = currentCanvasCapabilities((response.data ?? response) as Record<string, unknown>);
-    json(visible);
+    json(currentCanvasCapabilities((response.data ?? response) as Record<string, unknown>));
     return;
   }
 
@@ -281,7 +280,7 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
       asJson ? json(result) : text(`Added reference image node ${result.node_id} to ${result.canvas_id}`);
       return;
     }
-    const aliasType = NODE_ACTION_ALIASES[action];
+    const aliasType = Object.hasOwn(NODE_ACTION_ALIASES, action) && NODE_ACTION_ALIASES[action];
     if (aliasType) {
       const result = await addGenericNode(api, [`--type`, aliasType, ...rest], config.appBase);
       if (result.opened && typeof result.url === "string") {
@@ -740,7 +739,7 @@ export async function addCanvasGroup(api: ApiClient, args: string[]): Promise<Ca
     throw new Error(update.error ?? "Failed to add canvas group");
   }
   if (update.data?.ignored) {
-    throw new Error("Canvas update was ignored because the server has a newer version. Re-inspect the canvas and retry.");
+    throw new Error("The canvas changed before your edit was saved. Inspect it again and retry.");
   }
   return {
     ok: true,
@@ -793,7 +792,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   const model = getFlagValue(args, "--model");
   const dataJson = parseSettings(getFlagValue(args, "--data-json")) ?? {};
   if (referenceIds.length && ["assetOrder", "receivedMedia", "receivedImages"].some(key => key in dataJson)) {
-    throw new Error("--reference-node derives input order from real connections; omit assetOrder/receivedMedia/receivedImages");
+    throw new Error("Use --reference-node in the order you want. Omit saved input data.");
   }
   const nodeData = normalizeNodeDataForType(nodeType, args, content, rawTitle, dataJson);
   await setVideoPresets(api, args, nodeType, nodeData);
@@ -812,11 +811,12 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
   }
 
   const chosenModel = model ?? firstString(nodeData.model);
-  const controls = { ...nodeData, ...(settings ? {settings} : {}) };
+  const controls = { ...nodeData, settings: settings ?? (nodeData.settings as Record<string, unknown> | undefined) };
   if (nodeType === "seedance2") {
     const selected = await validateUnifiedVideoData(api, controls, chosenModel);
-    if (referenceIds.length || nodeData.use_first_last_frames === true) {
-      validateVideoReferences(resolveReferenceInputs(canvas?.nodes ?? [], referenceIds), nodeData, selected);
+    const frames = nodeData.use_first_last_frames ?? controls.settings?.use_first_last_frames;
+    if (referenceIds.length || frames === true) {
+      validateVideoReferences(resolveReferenceInputs(canvas?.nodes ?? [], referenceIds), { use_first_last_frames: frames }, selected);
     }
   } else if (nodeType === "image") {
     checkImageOptions(controls, chosenModel ? await assertModelAvailable(api,"image",chosenModel) : undefined);
@@ -961,7 +961,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     throw new Error(update.error ?? "Failed to apply canvas ops");
   }
   if (update.data?.ignored) {
-    throw new Error("Canvas update was ignored because the server has a newer version. Re-inspect the canvas and retry.");
+    throw new Error("The canvas changed before your edit was saved. Inspect it again and retry.");
   }
 
   const projectId = requireValue(update.data?.project_id, "ops response project_id");
@@ -1021,7 +1021,7 @@ async function connectCanvasNodes(api: ApiClient, args: string[], appBase: strin
     throw new Error(update.error ?? "Failed to connect canvas nodes");
   }
   if (update.data?.ignored) {
-    throw new Error("Canvas update was ignored because the server has a newer version. Re-inspect the canvas and retry.");
+    throw new Error("The canvas changed before your edit was saved. Inspect it again and retry.");
   }
 
   const projectId = requireValue(update.data?.project_id, "ops response project_id");
@@ -1186,11 +1186,13 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
   if (source.type === "seedance2" && source.data?.videoPromptChoices)
     clonedData.videoPromptChoices = source.data.videoPromptChoices;
   await setVideoPresets(api, args, String(source.type), dataJson, clonedData);
+  if (source.type === "seedance2") {
+    checkVideoFlags(args);
+    await validateUnifiedVideoData(api, { ...clonedData, ...dataJson, ...(settings ? { settings } : {}) });
+  }
   if (source.type === "suno") {
-    const prior = String(clonedData.sunoVersion ?? "").toLowerCase();
-    const migrated = prior === "chirp-hawk-wild" ? "v6-wild" : prior === "chirp-goose" ? "v6-mini"
-      : /^(v[45]|chirp-)/.test(prior) ? "v6" : prior || "v6";
-    const version = firstString(dataJson.sunoVersion, dataJson.mv, migrated);
+    const prior = String(clonedData.sunoVersion ?? "").trim().toLowerCase().replace(/ +/g, "-");
+    const version = firstString(dataJson.sunoVersion, dataJson.mv, SUNO_VERSIONS.includes(prior) ? prior : "v6");
     Object.assign(dataJson, normalizeSunoData(args, "", undefined, {
       model: SUNO_MODEL, ...dataJson, sunoVersion: version,
     }, true));
@@ -1288,7 +1290,7 @@ async function confirmAtomicCanvasWriteAfterServerError(
     canvas,
     group: group as Record<string, unknown>,
     status: error.status,
-    message: `Commit succeeded, but the server response was abnormal (HTTP ${error.status}); canvas state was verified by ID.`,
+    message: "Your changes are saved. You do not need to submit them again.",
   };
 }
 
@@ -1454,7 +1456,7 @@ async function assertModelAvailable(api: ApiClient, task: string, modelId: strin
   const models = normalizeModels(response, task);
   const match = models.find((model) => model.model_id === modelId);
   if (!match) {
-    throw new Error(`Model is not available for ${task}: ${modelId}`);
+    throw new Error(`Model is not available for ${task}. Choose a model from canvas models.`);
   }
   if (match.enabled === false || match.maintenance === true) {
     throw new Error(`Model is not currently usable: ${modelId}`);
@@ -1494,26 +1496,35 @@ function checkImageOptions(data:Record<string,unknown>, model?:Record<string,unk
   checkControls(data,model,false);
 }
 
+const VIDEO_CONTROLS = new Set([
+  "size", "ratio", "aspectRatio", "aspect_ratio", "resolution", "duration", "seed", "generate_audio",
+  "use_first_last_frames", "return_last_frame", "video_purpose", "video_editing", "omniReferenceTaskType",
+]);
+const VIDEO_FIELDS = new Set([
+  ...VIDEO_CONTROLS, "model", "prompt", "settings", "videoPromptChoices", "preLlmEnabled", "preLlmModel",
+  "preLlmTemplateId", "preLlmTemplateName", "preLlmTemplateContent",
+]);
+
 async function validateUnifiedVideoData(api: ApiClient, data: Record<string, unknown>, selectedModel?: string): Promise<Record<string, unknown> | undefined> {
+  const settings = (data.settings ?? {}) as Record<string, unknown>;
+  if (typeof settings !== "object" || Array.isArray(settings)
+      || Object.keys(data).some(key => !VIDEO_FIELDS.has(key))
+      || Object.keys(settings).some(key => !VIDEO_CONTROLS.has(key))) {
+    throw new Error("Unsupported video field. Choose parameters from canvas models --task video.");
+  }
   const modelId = selectedModel ?? firstString(data.model);
-  if (!modelId) { checkControls(data,undefined,true); return; }
+  if (!modelId) { checkControls(data, undefined, true); return; }
   const model = await assertModelAvailable(api, "video", modelId);
-  checkControls(data,model,true);
-  const schema = model.parameter_schema as Record<string, any>;
   const hints = model.ui_hints as Record<string, unknown>;
-  const discount = isDiscountVideoModel(modelId) || (hints?.video_node === true && hints.seed_controls === true);
-  const current = hints?.video_node === true;
-  if (data.video_purpose && !(hints?.video_purposes as string[] | undefined)?.includes(String(data.video_purpose)))
-    throw new Error("This model does not support the selected video purpose");
-  const subsidy = modelId.startsWith("megaby-video-") || modelId.startsWith("megaby-custom-") || hints?.megaby_video || schema?.x_megaby_video;
-  const h3 = modelId.startsWith("runninghub-h3-");
-  if (!current && !discount && !subsidy && !h3) throw new Error(`Model ${modelId} is not supported by the unified video node`);
-  const unsupported = discount ? ["megabyReferenceVideoMeta"] : [
-    "generate_audio", "use_first_last_frames", "return_last_frame", "seed", "seedanceReferenceVideoMeta",
-    ...(h3 ? ["megabyReferenceVideoMeta"] : []),
-  ];
-  for (const key of unsupported) {
-    if (data[key] !== undefined && data[key] !== null) throw new Error(`Parameter ${key} is not supported by ${modelId}`);
+  if (hints.video_node !== true) throw new Error("This model is not supported by the video node");
+  checkControls(data, model, true);
+  for (const fields of [data, settings]) {
+    if (fields.video_purpose != null && (!Array.isArray(hints.video_purposes) || !hints.video_purposes.includes(fields.video_purpose)))
+      throw new Error("This model does not support the selected video purpose");
+    if (hints.seed_controls !== true && ["generate_audio", "use_first_last_frames", "return_last_frame", "seed"].some(key => Object.hasOwn(fields, key)))
+      throw new Error("This model does not support the selected video controls");
+    if (fields.use_first_last_frames === true && (hints.video_media_policy as Record<string, unknown>)?.first_last_frames === false)
+      throw new Error("First/last-frame mode is unavailable for this model");
   }
   return model;
 }
@@ -1527,35 +1538,6 @@ async function readPromptContent(args: string[]): Promise<string | undefined> {
   if (!file.isFile() || file.nlink !== 1 || file.size > 256 * 1024 || !/\.(?:txt|md|srt|vtt)$/i.test(path))
     throw new Error("Choose a regular prompt text file under 256 KiB");
   return (await readFile(path, "utf8")).replace(/^\uFEFF/, "");
-}
-
-function normalizeModels(response: ModelsResponse, task: string): Array<Record<string, unknown>> {
-  const rows: Array<any> = [];
-  if (Array.isArray(response.data)) {
-    rows.push(...response.data);
-  }
-  if (response.data && !Array.isArray(response.data) && Array.isArray(response.data.models)) {
-    rows.push(...response.data.models);
-  }
-  if (response.providers) {
-    for (const [provider, providerData] of Object.entries(response.providers)) {
-      for (const model of providerData.models ?? []) {
-        rows.push({ ...model, provider });
-      }
-    }
-  }
-  return rows
-    .filter((model) => task === "all" || model.task === task || model.model_type === task || model.type === task || model.capabilities?.includes?.(task))
-    .map((model) => ({
-      model_id: model.id,
-      display_name: model.label ?? model.name ?? model.id,
-      task: model.task ?? model.model_type ?? model.type ?? task,
-      capabilities: model.capabilities ?? [],
-      enabled: model.is_active ?? true,
-      maintenance: model.maintenance ?? model.is_maintenance ?? false,
-      parameter_schema: model.paramSchema ?? model.param_schema ?? {},
-      ui_hints: model.uiHints ?? model.ui_hints ?? {},
-    }));
 }
 
 function formatCanvasList(canvases: CanvasListItem[]): string {
@@ -1714,7 +1696,6 @@ function normalizeSunoData(
   const description = firstString(
     getFlagValue(args, "--description"),
     data.sunoDescription,
-    data.gpt_description_prompt,
     content,
   );
   const rawVersion = firstString(getFlagValue(args, "--version"), data.sunoVersion, data.mv, partial ? undefined : "v6");
@@ -1741,7 +1722,7 @@ function normalizeSunoData(
     ...(version ? { sunoVersion: version } : {}),
     ...(mode ? { sunoMode: mode } : {}),
     ...(instrumental !== undefined ? { sunoInstrumental: Boolean(instrumental) } : {}),
-    ...(description ? { sunoDescription: description, gpt_description_prompt: description } : {}),
+    ...(description ? { sunoDescription: description } : {}),
     ...(songTitle ? { sunoTitle: songTitle, title: songTitle } : {}),
     ...(tags ? { sunoTags: tags, sunoStyle: tags, tags } : {}),
     ...(negativeTags ? { sunoNegativeTags: negativeTags, negative_tags: negativeTags } : {}),
@@ -1787,10 +1768,24 @@ function normalizeLlmData(args: string[], data: Record<string, unknown>): Record
   };
 }
 
+const VIDEO_FLAGS = new Set([
+  "type", "canvas-id", "node-id", "id", "source-node", "copy-inputs", "title", "node-title", "status",
+  "x", "y", "width", "height", "connect-to", "reference-node", "group-title", "group-with", "group-id",
+  "group-color", "group-x", "group-y", "group-width", "group-height", "group-collapsed",
+  "open", "json", "yes", "dry-run", "prompt", "prompt-file", "content", "data-json", "settings-json",
+  "pre-llm", "no-pre-llm", "pre-llm-model", "pre-llm-template-id", "pre-llm-template-name", "pre-llm-template-content",
+  "style", "filter", "composition", "camera", "clear-presets", "model", "video-purpose", "ratio", "aspect-ratio",
+  "size", "resolution", "duration", "seconds", "seed", "generate-audio", "no-audio", "first-last-frames",
+  "no-first-last-frames", "return-last-frame", "no-return-last-frame",
+]);
+
+function checkVideoFlags(args: string[]): void {
+  if (args.some(arg => arg.startsWith("--") && !VIDEO_FLAGS.has(arg.slice(2))))
+    throw new Error("Unsupported video option. Use canvas models --task video for available parameters.");
+}
+
 function normalizeUnifiedVideoData(args: string[], data: Record<string, unknown>): Record<string, unknown> {
-  for (const flag of ["--api-key", "--apikey", "--real-person-mode", "--no-real-person-mode", "--conversion-slots", "--watermark", "--no-watermark", "--video-service", "--video-model", "--video-size", "--veo-mode", "--veo-model", "--veo-aspect-ratio"]) {
-    if (hasFlag(args, flag)) throw new Error(`Legacy video option ${flag} is not supported; use canvas models --task video for current parameters`);
-  }
+  checkVideoFlags(args);
   const size = firstString(getFlagValue(args, "--ratio"), getFlagValue(args, "--aspect-ratio"), getFlagValue(args, "--size"), data.size, data.ratio, data.aspectRatio);
   const resolution = firstString(getFlagValue(args, "--resolution"), data.resolution);
   const rawDuration = firstString(getFlagValue(args, "--duration"), getFlagValue(args, "--seconds"), data.duration === undefined ? undefined : String(data.duration));
@@ -2171,13 +2166,6 @@ interface CanvasListItem {
 interface CapabilitiesResponse {
   success?: boolean;
   data?: unknown;
-}
-
-interface ModelsResponse {
-  status?: string;
-  success?: boolean;
-  data?: Array<Record<string, unknown>> | { models?: Array<Record<string, unknown>> };
-  providers?: Record<string, { models?: Array<Record<string, unknown>> }>;
 }
 
 interface UploadResponse {

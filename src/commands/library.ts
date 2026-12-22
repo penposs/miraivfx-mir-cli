@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { lstat, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { ApiClient } from "../api/client.js";
 import { resultFiles, type ResultGroup } from "../canvas/result-files.js";
+import { normalizeModels } from "../canvas/model-catalog.js";
 import { NODE_TITLES } from "../canvas/node-catalog.js";
 import { selectedMedia, prepareUpload, postUpload, uploadDigest, type PreparedUpload } from "../core/upload.js";
 import { ImageError } from "../core/image-advice.js";
@@ -83,7 +84,7 @@ async function check(api:ApiClient,against?:string){
   const unsupported_nodes=nodes.filter(n=>!Object.hasOwn(NODE_TITLES,n));
   const unavailable=["drama.v1","canvas.status","presenter","characters","commerce"].filter(k=>!read.includes(k));
   return {fingerprint,changed:against?against!==fingerprint:null,read,write,unsupported_nodes,unavailable,
-    models:models.map(({label,task})=>({label,task})),generation_started:false};
+    models:normalizeModels({data:models}, "all").map(({display_name,task})=>({label:display_name,task})),generation_started:false};
 }
 
 export async function library(api:ApiClient, action:keyof typeof selections,args:string[]){

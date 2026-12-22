@@ -60,3 +60,12 @@ test("download only from the selected review, with a restricted response and exc
   assert.equal(await readFile(r.file,"utf8"),"png");
   await assert.rejects(commerce(client,"download",arg));
 });
+
+test("design choices keep public labels and options only", async () => {
+  const row = {key:"a".repeat(24), kind:"image", label:"Picture · X2", ratios:["1:1"], resolutions:["2K"]};
+  const api = {getJson: async path => path==="/cli/capabilities" ? cap :
+    {models:[{...row, extra:"hidden"}], max_count:15, extra:"hidden"}};
+  const result = await commerce(api,"options",["--mode","free"]);
+  assert.deepEqual(result.models,[row]);
+  assert.doesNotMatch(JSON.stringify(result),/hidden/);
+});

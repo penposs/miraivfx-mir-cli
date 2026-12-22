@@ -77,9 +77,9 @@ Usage:
   mir-cli canvas presets compose --prompt "At dusk" --style "王家卫" --filter "电影胶片" --composition "三分法构图" --camera "顺时针环绕"
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --style <preset_id> --prompt "At dusk" --dry-run --json
   mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --camera none --yes
-  mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --resolution 720p --yes --json
+  mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --model <model_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --resolution 720p --yes --json
   mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt-file ./shot-01.txt --reference-node <character_id>,<scene_id> --dry-run --json
-  mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --model <model_id> --ratio 16:9 --duration 10 --first-last-frames --yes --json
+  mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --model <model_id> --reference-node <first_image_id>,<last_image_id> --first-last-frames --dry-run --json
   mir-cli canvas node add-agent --canvas-id <canvas_id> --system-prompt "Role instructions" --yes --json
   mir-cli canvas node add-seedance --canvas-id <canvas_id> --prompt "Shot description" --yes --json
   mir-cli canvas node add-panorama-gen --canvas-id <canvas_id> --quality 4k --yes --json
@@ -104,9 +104,9 @@ Usage:
   mir-cli canvas upload --project-id <project_id> --file ./photo.heic --dry-run --json
   mir-cli canvas upload --project-id <project_id> --file ./photo.heic --allow-upload --json
 
-Images are checked locally. Compatible originals stay unchanged. Only an in-memory copy is converted when needed.
+Use --dry-run to check a photo before uploading it. Conversions leave the original file unchanged.
 Read image.source, image.output and image.reasons before upload. On failure follow next_step and keep the original.
 
-Before building a generation workflow, read canvas templates: four offline blueprints explain which nodes to use and how to connect them. Adapt their prompts and references; do not copy historical outputs.
-Canvas result commands only read completed final media from one explicit canvas. Generation submission remains a manual web action.`);
+Run mir-cli canvas templates list --json to browse four offline examples. Choose one to see its nodes and connections.
+Review the inputs and price in your browser before starting generation. Choose a canvas to download its completed results.`);
 }

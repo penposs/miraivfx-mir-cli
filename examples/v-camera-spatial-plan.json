@@ -5,8 +5,8 @@
   "duration": 12,
   "fps": 24,
   "safeFrameRatio": "16:9",
-  "reference": "Replace with your spatial blocking image reference; this example is authored geometry.",
-  "assumptions": ["Floor level is 0m; room height is 3m; the shared opening is 2.4m wide."],
+  "reference": "Two people walk from the entrance into the hall through a shared doorway.",
+  "assumptions": ["The floor is at 0 m. Both rooms are 3 m high and the shared doorway is 2.4 m wide."],
   "anchors": {
     "lead_start": [-0.4, 0, 4],
     "lead_door": [-0.4, 0, 0],

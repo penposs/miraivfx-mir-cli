@@ -335,7 +335,7 @@ function mutateProjectSettings(project: VCameraProject, args: string[]) {
     patch,
     operation: "project.set",
     ...(duration !== undefined
-      ? { warnings: ["project.duration is derived from authored global scene time and may be normalized by the server."] }
+      ? { warnings: ["The last event on the timeline sets the scene duration."] }
       : {}),
   };
 }
@@ -1692,19 +1692,19 @@ function parseActorPoseInput(
 export function vCameraUsage(): string {
   return [
     "Usage: mir-cli canvas v-camera <capabilities|inspect|create|scene|project|actor|prop|camera|shot|cut> ...",
-    "  capabilities --json: offline, versioned Virtual Shoot parameter contract",
-    "  scene compile|validate|sample|capture|render --help: spatial plans and local rendered previs artifacts",
+    "  capabilities --json: look up scene settings and supported values offline",
+    "  scene compile|validate|sample|capture|render --help: plan a scene, check movement, export frames or render a preview",
     "  scene apply --canvas-id <id> --node-id <id> --file <scene.json> [--expected-empty] --dry-run|--yes",
     "  actor/prop/camera: add | set | translate | delete | path add | path set | path update | path delete | path clear",
     "  actor: action add | action set | action delete | action clear",
     "  actor: pose add | pose set | pose update | pose delete | pose clear",
     "  prop: visibility add | visibility set | visibility delete | visibility clear",
     "  camera: preset --preset <name> --start-time <seconds> --duration <seconds>",
-    "  camera: follow | aim are compound helpers; automation should use camera set",
+    "  camera: follow | aim for tracking or framing. Use camera set for precise control.",
     "  shot: add | set | delete",
     "  cut: add | set | delete | clear",
     "All path point, shot, and camera cut times are absolute scene times.",
-    "Raw set commands change only explicitly supplied fields. Use translate to move a base position and its entire path together.",
-    "Use --dry-run to inspect a change without writing it; mutations otherwise require --yes.",
+    "The set command changes only the fields you specify. Use translate to move a base position and its entire path together.",
+    "Preview a change with --dry-run. Use --yes to save it.",
   ].join("\n");
 }

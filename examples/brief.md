@@ -1,5 +1,5 @@
-# Example Brief
+# Morning at the station
 
-Create a Miraivfx canvas for a short product video.
+Prepare a three-shot canvas for a travel mug. Show the lid closing, a commuter boarding a train and steam rising beside the window. Keep the mug’s shape and color consistent.
 
-Use the current Miraivfx model library to choose suitable image and video nodes. Upload local reference images only after the user approves upload.
+Use the same product photo for all three shots. Show me the draft and ask before uploading any local files. I will review the shots on the canvas before generating them.

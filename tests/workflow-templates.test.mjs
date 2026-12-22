@@ -54,7 +54,7 @@ test("construction excludes every runtime result and binds real IDs for directed
 
 test("every blueprint's creation recipe works through the real CLI node builder without writes", async () => {
   const values = {
-    image_model: "test-image", llm_model: "test-llm", video_model: "seedance2-test",
+    image_model: "mdl_b2", llm_model: "mdl_c3", video_model: "mdl_a1",
     image_prompt: "A character sheet", video_prompt: "Animate the references", story_brief: "A short story", episode_request: "Write episode 1",
     song_title: "A song", music_style: "Ambient", lyrics: "[Verse]\nTest lyrics",
     video_ratio: "16:9", video_resolution: "720p", video_duration: "10",
@@ -67,7 +67,7 @@ test("every blueprint's creation recipe works through the real CLI node builder 
       const task = new URL(`https://example.invalid${path}`).searchParams.get("task");
       assert.ok(["llm", "image", "video"].includes(task));
       const id = { image: values.image_model, llm: values.llm_model, video: values.video_model }[task];
-      return { data: [{ id, model_type: task, is_active: true, param_schema: {properties:{
+      return { data: [{ id, task, is_active: true, ui_hints: {video_node: task === "video"}, param_schema: {properties:{
         duration:{enum:[10]},ratio:{enum:["16:9"]},resolution:{enum:["720p"]}
       }} }] };
     },
@@ -116,7 +116,7 @@ test("template guards catch wrong generators, reversed input edges and fake outp
   for (const wrongType of ["seedance", "video-item", "image-item", "video"]) {
     const bad = structuredClone(template);
     bad.nodes.find(node => node.role === "generation").type = wrongType;
-    assert.throws(() => validateWorkflowTemplate(bad), /requires seedance2|Retired node type/);
+    assert.throws(() => validateWorkflowTemplate(bad), /requires seedance2|Unsupported node type/);
   }
   const reversed = structuredClone(template);
   [reversed.connections[0].fromNode, reversed.connections[0].toNode] = [reversed.connections[0].toNode, reversed.connections[0].fromNode];

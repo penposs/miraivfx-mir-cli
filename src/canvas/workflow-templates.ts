@@ -103,12 +103,12 @@ export async function describeWorkflowTemplate(id: string) {
     read_only: true,
     model_discovery: `mir-cli canvas models --task ${template.task} --json`,
     instructions: [
-      "This is a reference blueprint, not a canvas import or an executed workflow. No login, network, upload or generation is performed.",
-      "Adapt prompts, reference count and parameters to the user's request and current canvas capabilities/model metadata.",
+      "Viewing this example works offline and leaves your canvas unchanged.",
+      "Choose prompts, references and settings that fit your project and the selected model.",
       "Replace {{...}} bindings with user inputs, current model values and actual IDs returned by node creation. Reuse existing reference nodes when available.",
       "setup_plan argv arrays omit write permission flags. Node creation supports --dry-run for preview; append --yes only for authorized writes. Connections require --yes and do not support dry-run.",
-      "Never copy source UUIDs, media URLs, task IDs, cached inputs, completed states or generated-result nodes into a new workflow.",
-      "After setup, inspect the resulting nodes/connections and open the canvas for manual generation in dependency order.",
+      "Use IDs from the current project. Nodes marked generated-result appear after generation and need no setup.",
+      "Check the connections on the canvas. Run each step after its inputs are ready.",
     ],
     required_bindings: ["canvas_id", ...new Set(setupNodes.flatMap(node => (node.cli_args ?? []).flatMap(arg =>
       [...arg.matchAll(/\{\{([^{}]+)\}\}/g)].map(match => match[1]))))],

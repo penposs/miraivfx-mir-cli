@@ -1,6 +1,6 @@
 # 选择画布节点
 
-离线查看 `mir-cli canvas node types --json`。登录后用 `mir-cli canvas capabilities --json` 核对站点支持的节点，用 `mir-cli canvas models --task video --json` 查看当前账号可选模型和参数。把返回的 `model_id` 直接传给 `--model`，也可以省略并在网页选择。
+离线查看 `mir-cli canvas node types --json`。登录后用 `mir-cli canvas capabilities --json` 查看可用节点，用 `mir-cli canvas models --task video --json` 查看当前账号可选模型和参数。把返回的 `model_id` 直接传给 `--model`，也可以省略并在网页选择。
 
 | 目的 | 在 `mir-cli canvas node` 后使用 | 主要选项 |
 | --- | --- | --- |
@@ -13,6 +13,6 @@
 | 图片、视频、音频素材 | `add-reference-image`、`add-video-reference`、`add-audio-reference` | `--asset-id` 使用同一项目上传返回的编号 |
 | 虚拟实拍 | `add-v-camera` | [场景设置](VCAMERA_PREVIS.md) |
 
-新增节点时附上 `--canvas-id <canvas_id> --dry-run --json`。按用户授权将 `--dry-run` 换为 `--yes` 保存草稿。生成前用 `mir-cli workflow run --canvas-id <canvas_id> --node-id <node_id> --open` 打开网页，由本人检查参数及积分消耗后开始。
+新增节点时附上 `--canvas-id <canvas_id> --dry-run --json`。核对内容后，将 `--dry-run` 换为 `--yes` 保存草稿。生成前用 `mir-cli workflow run --canvas-id <canvas_id> --node-id <node_id> --open` 打开网页，检查参数及预计积分消耗后再开始生成。
 
 [完整命令和多节点计划](COMMANDS.md)

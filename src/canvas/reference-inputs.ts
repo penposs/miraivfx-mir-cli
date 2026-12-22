@@ -1,7 +1,3 @@
-export function isDiscountVideoModel(id: string): boolean {
-  return ["seedance2-", "botcf-", "bsutopia-"].some(prefix => id.startsWith(prefix));
-}
-
 type MediaKind = "image" | "video" | "audio";
 export interface ReferenceInput { node_id: string; kind: MediaKind; label: string }
 
@@ -31,21 +27,16 @@ export function validateVideoReferences(refs: ReferenceInput[], data: Record<str
   }
   // An omitted model belongs to the web UI; do not guess its current limits.
   if (!model) return;
-  const id = String(model.model_id);
-  const discount = isDiscountVideoModel(id);
-  const hints = model.ui_hints ?? {};
-  const policy = hints.video_media_policy || hints.video_adapter?.media_policy || hints.seedance2
-    || hints.megaby_video?.media_policy || model.parameter_schema?.x_video_adapter?.media_policy
-    || model.parameter_schema?.x_megaby_video?.media_policy || {};
-  if (data.use_first_last_frames && policy.first_last_frames === false)
+  const policy = model.ui_hints?.video_media_policy ?? {};
+  if (data.use_first_last_frames === true && policy.first_last_frames === false)
     throw new Error("First/last-frame mode is unavailable for this model");
-  // These are the current web adapters' fallbacks; explicit catalog policies take priority.
-  const fallback = discount ? [9, 1, 3] : id === "megaby-video-2-5" ? [30, 10, 10] : [9, 3, 3];
-  for (const [index, kind] of (["image", "video", "audio"] as const).entries()) {
+  for (const kind of ["image", "video", "audio"] as const) {
     const raw = kind === "audio" ? policy.max_audio ?? policy.max_audios : policy["max_" + kind + "s"];
-    const limit = raw !== undefined && Number.isInteger(Number(raw)) && Number(raw) >= 0 ? Number(raw) : fallback[index];
-    if (counts[kind] > limit) throw new Error(`Model ${id} allows at most ${limit} ${kind} references; received ${counts[kind]}`);
+    if (raw == null) continue;
+    const limit = Number(raw);
+    if (!Number.isSafeInteger(limit) || limit < 0) throw new Error("Invalid reference limit for this model");
+    if (counts[kind] > limit) throw new Error(`This model allows at most ${limit} ${kind} references; received ${counts[kind]}`);
   }
   const minImages = Number(policy.min_images ?? 0);
-  if (counts.image < minImages) throw new Error(`Model ${id} requires at least ${minImages} image references`);
+  if (counts.image < minImages) throw new Error(`This model requires at least ${minImages} image references`);
 }

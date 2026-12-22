@@ -16,7 +16,9 @@ function mockApi(model = {}) {
   const writes = [];
   return { state, writes,
     async getJson(path) {
-      if (path.includes("/models")) return { data: [{ id: "seedance2-standard", task: "video", param_schema: { properties: { duration: { enum: [5, 10, 15] }, use_first_last_frames: {type:"boolean"} } }, ...model }] };
+      if (path.includes("/models")) return { data: [{ id: "mdl_a1", task: "video",
+        ui_hints: {video_node: true, seed_controls: true, video_media_policy: {max_images: 9}},
+        param_schema: { properties: { duration: { enum: [5, 10, 15] }, use_first_last_frames: {type:"boolean"} } }, ...model }] };
       return { success: true, data: state };
     },
     async postJson(path, body) {
@@ -71,18 +73,32 @@ test("missing, local-only, wrong-type and excessive references fail before mutat
   }
   const api = mockApi();
   for (let i = 0; i < 10; i++) api.state.nodes.push({ id: `img${i}`, type: "image-item", content: `/uploads/${i}.png` });
-  await assert.rejects(add(api, ["--model", "seedance2-standard", "--reference-node", Array.from({ length: 10 }, (_, i) => `img${i}`).join(","), "--yes"]), /at most 9/);
-  await assert.rejects(add(api, ["--model","seedance2-standard","--reference-node", "person,sound", "--first-last-frames", "--yes"]), /First\/last-frame/);
+  await assert.rejects(add(api, ["--model", "mdl_a1", "--reference-node", Array.from({ length: 10 }, (_, i) => `img${i}`).join(","), "--yes"]), /at most 9/);
+  await assert.rejects(add(api, ["--model","mdl_a1","--reference-node", "person,sound", "--first-last-frames", "--yes"]), /First\/last-frame/);
   assert.equal(api.writes.length, 0);
 });
 
-test("current provider families and catalog media policies are honored", async () => {
-  for (const id of ["botcf-video", "bsutopia-wan3"]) {
-    await add(mockApi({ id }), ["--model", id, "--reference-node", "person", "--dry-run"]);
+test("limits follow the catalog even when they change for the same model", async () => {
+  const args = ["--model", "mdl_a1", "--reference-node"];
+  for (const audioKey of ["max_audio", "max_audios"]) {
+    const api = mockApi({ ui_hints: { video_node: true, seed_controls: true,
+      video_media_policy: { max_images: 2, min_images: 1, max_videos: 0, [audioKey]: 0, first_last_frames: false } } });
+    await add(api, [...args, "person,scene", "--dry-run"]);
+    await assert.rejects(add(api, [...args, "person,motion", "--yes"]), /at most 0 video/);
+    await assert.rejects(add(api, [...args, "person,sound", "--yes"]), /at most 0 audio/);
+    await assert.rejects(add(api, [...args, "person", "--first-last-frames", "--yes"]), /unavailable/);
+    await assert.rejects(add(api, [...args, "person", "--settings-json", '{"use_first_last_frames":true}', "--yes"]), /unavailable/);
+    assert.equal(api.writes.length, 0);
   }
-  const api = mockApi({ id: "megaby-video-test", ui_hints: { megaby_video: { media_policy: { max_images: 30, max_videos: 0, max_audios: 0 } } } });
-  await add(api, ["--model", "megaby-video-test", "--reference-node", "person,scene", "--dry-run"]);
-  await assert.rejects(add(api, ["--model", "megaby-video-test", "--reference-node", "person,motion", "--yes"]), /at most 0 video/);
+  for (const policy of [{ max_images: 14 }, {}, undefined]) {
+    const api = mockApi({ ui_hints: { video_node: true, video_media_policy: policy } });
+    const ids = Array.from({ length: 14 }, (_, i) => "image" + i);
+    api.state.nodes.push(...ids.map(id => ({id, type: "image-item", media_available: true})));
+    await add(api, [...args, ids.join(","), "--dry-run"]);
+    assert.equal(api.writes.length, 0);
+  }
+  const api = mockApi({ ui_hints: { video_node: true, video_media_policy: {min_images: 2} } });
+  await assert.rejects(add(api, [...args, "person", "--yes"]), /at least 2 image/);
   assert.equal(api.writes.length, 0);
 });
 
@@ -97,17 +113,17 @@ test("omitted model stays unset without a catalog request; explicit models are v
   const preview = await add(api, ["--reference-node", "person,scene", "--dry-run"]);
   assert.equal(Object.hasOwn(preview.ops[0].node.data, "model"), false);
   api.getJson = originalGet;
-  await assert.rejects(add(api, ["--model", "seedance2-standard", "--duration", "30", "--yes"]), /supported duration/);
-  await assert.rejects(add(mockApi({ id: "other" }), ["--model", "seedance2-standard", "--yes"]), /not available/);
-  const explicit = await add(api, ["--model", "seedance2-standard", "--dry-run"]);
-  assert.equal(explicit.ops[0].node.data.model, "seedance2-standard");
+  await assert.rejects(add(api, ["--model", "mdl_a1", "--duration", "30", "--yes"]), /supported duration/);
+  await assert.rejects(add(mockApi({ id: "other" }), ["--model", "mdl_a1", "--yes"]), /not available/);
+  const explicit = await add(api, ["--model", "mdl_a1", "--dry-run"]);
+  assert.equal(explicit.ops[0].node.data.model, "mdl_a1");
   assert.equal(api.writes.length, 0);
 });
 
 test("stale revisions and cached input overrides cannot create successful-looking workflows", async () => {
   const api = mockApi();
   await assert.rejects(add(api, ["--reference-node", ",", "--yes"]), /at least one/);
-  await assert.rejects(add(api, ["--reference-node", "person", "--data-json", '{"assetOrder":[]}', "--yes"]), /omit assetOrder/);
+  await assert.rejects(add(api, ["--reference-node", "person", "--data-json", '{"assetOrder":[]}', "--yes"]), /Omit saved input data/);
   assert.equal(api.writes.length, 0);
   api.postJson = async (path, body) => {
     api.writes.push({ path, body });

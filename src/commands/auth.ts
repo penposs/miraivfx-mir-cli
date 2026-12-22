@@ -113,6 +113,6 @@ async function buildLoginPreview(
     authorization_url: url.toString(),
     redirect_uri: config.authRedirectUri,
     prompt: prompt ?? null,
-    note: "Preview only. Real login generates state and PKCE verifier and starts a local callback server.",
+    note: "Preview only. Run mir-cli auth login to sign in through your browser.",
   };
 }

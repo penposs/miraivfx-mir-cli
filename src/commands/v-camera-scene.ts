@@ -47,7 +47,7 @@ async function outputFile(path: string, data: string | Uint8Array, overwrite: bo
 
 export async function handleLocalSceneCommand(action: string, args: string[]) {
   if (hasFlag(args, '--help') || hasFlag(args, '-h')) {
-    text('mir-cli canvas v-camera scene <compile|validate|sample|capture|render> --file <json>\ncompile --out <scene.json> [--report <report.json>]\nvalidate [--step 0.1]\nsample --times 0,2,4\ncapture --times 0,2,4 --out <directory> [--view camera|overview]\nrender --out <video.mp4|video.webm> [--start 0 --end <seconds> --fps 24]\nBrowser commands: --app-url <updated frontend origin> [--browser-path <Chromium executable>] [--width 1280 --height 720]\nSource may also be --canvas-id <id> --node-id <id>. Outputs never overwrite unless --overwrite is passed.');
+    text('mir-cli canvas v-camera scene <compile|validate|sample|capture|render> --file <json>\ncompile --out <scene.json> [--report <report.json>]\nvalidate [--step 0.1]\nsample --times 0,2,4\ncapture --times 0,2,4 --out <directory> [--view camera|overview]\nrender --out <video.mp4|video.webm> [--start 0 --end <seconds> --fps 24]\nPreview with Chrome or Edge. Optional settings: [--browser-path <browser executable>] [--width 1280 --height 720]\nSource may also be --canvas-id <id> --node-id <id>. Outputs never overwrite unless --overwrite is passed.');
     return;
   }
   const asJson = hasFlag(args, '--json');

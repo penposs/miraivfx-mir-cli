@@ -1,4 +1,8 @@
-# Command Reference
+# Command reference
+
+[Sign in](#auth) · [Projects](#projects) · [Canvases](#canvases) · [Video presets](#canvas-video-styles-and-presets) · [Virtual Shoot](#virtual-shoot) · [Downloads](#canvas-results) · [Updates](#update-notices-and-approval)
+
+Replace bracketed values such as `<canvas_id>` with your own IDs. Run `mir-cli --help` for an overview. Use `--dry-run` where available to preview a change. Saving a draft and starting generation are separate actions.
 
 ## Commerce design
 
@@ -69,7 +73,7 @@ Download one visible candidate image or completed shot video to an existing dire
 
 ### Drama edits
 
-The site must advertise `drama.edit.v1`. Run `drama inspect` first. Choose exactly one current target. Examples below preview the request locally. Replace `--dry-run` with `--yes --open` to request review. Add `--allow-upload` only after the user agrees to transfer that specific file. Confirm in the browser, then use `drama wait` and take the next version from the result.
+Run `mir-cli drama inspect --project-id <project_id> --json` and select one episode, card or shot. The examples preview your edit. To request review, replace `--dry-run` with `--yes --open`. Add `--allow-upload` only for a file you intend to send. Confirm the changes in your browser, then use `drama wait` to get the updated project version.
 
 | Step | Target and input |
 | --- | --- |
@@ -94,9 +98,9 @@ mir-cli drama run --project-id <id> --version <version> --step select-video --ta
 
 Use one UTF-8 TXT or Markdown file up to 2 MB. The episode limit is 350,000 characters and each prompt limit is 50,000. Changes can make dependent results outdated. No dependent job runs automatically.
 
-`drama reference` sends a selected PNG, JPEG, WebP, MP3, WAV, MP4, MOV or WebM before opening review. Revoking the request prevents binding but leaves the uploaded file in the project. The website applies the same upload rules as the corresponding project feature. The selected model can further restrict format, size, duration, count and combinations. The CLI streams the selected file. User and team limits follow the site's existing queues across devices.
+`drama reference` uploads a PNG, JPEG, WebP, MP3, WAV, MP4, MOV or WebM file before you review its use in a shot. If you decline, the file stays in the project without being attached to the shot. Check the selected model’s format, size, duration and reference limits first.
 
-Group `video_options` by `channel`. Use the site's default channel or explicitly select `--channel flash` when offered for multi-reference work. Use the same choice for reference edits and video generation. Never auto-select a different model. For example, if `video_count` is zero the channel cannot accept a video reference. A local preview shows the intended input only. The site applies its current model rules before accepting the request and again at approval. Review the displayed model, parameters and estimated charge.
+Read `video_options` for the available choices. Use `--channel default` for the default selection or `--channel flash` when offered. Keep the same choice for reference edits and video generation. A `video_count` of zero means you cannot attach a video. Check the model, inputs and estimated charge in the browser before confirming.
 
 ### Review queues
 
@@ -111,7 +115,7 @@ mir-cli drama batch --project-id <project> --version <version> --step storyboard
 mir-cli drama batch --project-id <project> --version <version> --step video --target 1:SC-01 --target 1:SC-02 --dry-run --json
 ```
 
-Canvas review orders selected media generators by incoming connections through relays. Text and uploaded materials are inputs. An expanded group must contain only supported nodes. Cycles, missing inputs and unselected upstream generators block review. Wait for each new downloadable result before running another node. Do not run a second generation on the same node during review. The CLI matches the new task ID to the node and canvas results.
+The review follows the connections between selected nodes. Include any generators needed by later steps. Missing inputs, loops or unsupported nodes stop the review. Wait for the new downloadable result before starting the next node. Avoid starting another generation on a node that is still in review.
 
 Request episode drafts after accepting a plan, storyboards after confirming scripts and preparing references, or videos for existing shot codes. One queue covers one step. Already generated targets require individual review. Generated scripts remain drafts. Website model and credit checks still apply when each request is submitted.
 
@@ -171,7 +175,7 @@ mir-cli workflow collect --canvas-id <canvas> --result-id <first> --result-id <s
 mir-cli workflow commerce-batch --project-id <project> --canvas-id <canvas> --revision <revision> --result-id <first> --result-id <second> --dry-run --json
 ```
 
-Choose 1–20 files or result IDs explicitly. Replace `--dry-run` with `--yes` after review. Sending a file also requires `--allow-upload`. Use returned asset IDs as inputs to a canvas plan. Collection accepts completed works from the latest 200 canvas results and writes into a new folder with a manifest. A commerce preview lists the intended selection. The site checks each completed image and advances the canvas revision once per insertion. After a stop, check existing work before requesting any remaining items.
+Choose 1–20 files or result IDs. After previewing the selection, replace `--dry-run` with `--yes`. Uploads also require `--allow-upload`. Use the returned asset IDs in your canvas plan. `workflow collect` saves selected works from the latest 200 canvas results in a new folder with a manifest. If a batch stops, check which items finished before continuing.
 
 ### Saved characters and digital presenters
 
@@ -186,7 +190,7 @@ First open the [presenter studio](https://miraivfx.art/digital-human/text) on th
 
 ## Agent workflows
 
-Codex, WorkBuddy and Claude Code can use the same commands. Use `mir-cli.cmd` in Windows PowerShell if script execution is restricted. Sign in once through your own browser. Website access requires the restricted CLI service. If the service or session is unavailable, the CLI stops before it sends a write.
+Use the same commands with Codex, WorkBuddy or Claude Code. If PowerShell blocks scripts, use `mir-cli.cmd`. Sign in through your own browser before opening a project.
 
 ```sh
 mir-cli workflow list --json
@@ -213,9 +217,9 @@ The plan is a UTF-8 JSON file. Inputs refer to existing node IDs or earlier keys
 }
 ```
 
-A plan adds up to 50 nodes and connections in a single revision-checked change. A preview does not reserve the canvas. After a conflict or timeout, inspect the canvas again before writing. Keep `--request-id` stable when retrying a project or character creation with the same inputs.
+One plan supports up to 50 additions, counting nodes and connections together. The preview leaves the canvas available for editing. After a conflict or timeout, inspect the canvas again before saving. Reuse the same `--request-id` when retrying project or character creation with unchanged inputs.
 
-`run` returns a link to review the selected node. With `--open`, the browser opens the link. Check the active website account, inputs and price before starting generation yourself. `awaiting_web_confirmation` means nothing has been submitted. Status reports the latest visible work for this node, which may be an older result. Verify its ID and time. A disabled feature stays unavailable.
+`workflow run --open` opens the selected node for review. Check the account, inputs and price before starting generation in the browser. `awaiting_web_confirmation` means generation has not started. Check the ID and time in `workflow status` to distinguish a new result from an earlier one.
 
 Use `workflow list` to discover arguments. Prefix argument names with `--`. For workflows that save data, choose `--dry-run` or `--yes`. A preview of a creation can supply a new request ID.
 
@@ -228,7 +232,7 @@ Use `workflow list` to discover arguments. Prefix argument names with `--`. For 
 | `team`, `team-canvases`, `team-canvas` | Read shared names and node counts. |
 | `open --page skills --open` | Open a listed website page. |
 
-Only fields available in your web view and the IDs needed to act on them are returned. Keep login links and local session files private. The session uses a file protected by operating system permissions. Use `mir-cli auth logout` to remove it on a shared device.
+Keep login links and credentials private. Sign out with `mir-cli auth logout` when you finish on a shared device.
 
 ## Update notices and approval
 
@@ -251,10 +255,10 @@ mir-cli auth switch
 mir-cli auth logout
 ```
 
-Use `auth login` to sign in through the browser. Agents must not ask users for passwords or raw tokens.
-Use `auth login --no-open` to print a real sign-in URL and wait for the callback; open the URL in another browser, incognito window, or browser profile to keep CLI sign-in separate from the website session.
+Sign in privately in your browser using `mir-cli auth login`. Keep passwords and login links out of chat.
+Use `auth login --no-open` to display a sign-in link. Open it in another browser, a private window or a separate browser profile to choose an account independently of your usual browser session.
 Choose a browser with `--browser edge`, `--browser chrome` or `--browser firefox`.
-Use `auth switch` or `auth login --force` to change accounts; this clears the local session and sends `prompt=login` to the browser authorization flow.
+Use `auth switch` or `auth login --force` to change accounts. Your existing session stays in place until the new sign-in succeeds.
 
 ## Projects
 
@@ -287,7 +291,7 @@ mir-cli canvas templates list --task video --json
 mir-cli canvas templates show multi-reference-video --json
 ```
 
-Tasks are `image`, `video`, `audio`, and `llm`. The four templates describe node roles, directed connections and construction arguments; they do not write a canvas or run generation. See [workflow templates](WORKFLOW_TEMPLATES.md). Current capabilities and model metadata below still control available models and parameters.
+Choose `image`, `video`, `audio` or `llm`. Each [workflow template](WORKFLOW_TEMPLATES.md) shows which nodes to create and how to connect them. You can browse templates offline without changing a canvas or starting a generation.
 
 ```powershell
 mir-cli canvas capabilities --json
@@ -296,6 +300,8 @@ mir-cli canvas models --task video --json
 mir-cli canvas models --task audio --json
 mir-cli canvas models --task llm --json
 ```
+
+Choose a `model_id` from the current list and pass it to `--model`. Check the available sizes, durations and reference limits for that model.
 
 ### Canvas image and video prices and estimates
 
@@ -306,15 +312,13 @@ mir-cli canvas estimate --model <model_id> --duration 5 --resolution 720p --gene
 mir-cli canvas estimate --model <model_id> --project-id <project_id> --asset-id <asset_id> --json
 ```
 
-For comparison, ask which reference assets to use or confirm text only (`--no-reference`). Ask for duration and resolution for video (the default task). `needs_inputs` lists missing controls and available models without requesting any quotes. Avoid uploading anything without permission.
+Choose the same references for each model or use `--no-reference` for text only. For video (the default), include duration and resolution. `needs_inputs` lists missing controls and available models without requesting any quotes.
 
-`prices` obtains one live quote at a time using the supplied controls or each model's defaults. Results sort by the displayed amount. Unavailable rows and incompatible options stay in the list without an amount. Stop on account or rate-limit errors. A missing quote is never zero. Use `--model` for one choice. Use the same settings and references to compare clips.
+`prices` obtains one live quote at a time using the supplied controls or each model's defaults. Results sort by the displayed amount. Unavailable rows and incompatible options stay in the list without an amount. If prompted, sign in again or wait before retrying. A missing quote is never zero. Use `--model` for one choice. Use the same settings and references to compare clips.
 
 `estimate` requires one current model ID. The returned `estimated_credits` is for one configured run. Only `kind=price` includes `unit_price_credits` per run. Other kinds report an estimate, precharge, starting price or free. For `range`, report `estimated_range` separately from the reserved amount. Refresh the quote if settings change. Confirm the current amount on the website before generating.
 
 Options depend on the model. Use `--generate-audio` or `--no-audio`, `--first-last-frames`, `--video-purpose`, `--frames`, `--draft` and `--prompt` only when offered. For references, repeat `--asset-id` in order with a single project. Use existing uploads belonging to the signed-in account. Image options include `--resolution`, `--ratio`, `--size`, `--count`, `--quality`, `--num-layers` and `--gif`. See `canvas prices --help`. A prompt or draft requires one explicit model. Neither command uploads, writes a canvas, starts a generation or spends credits.
-
-Agents should read model metadata before choosing model names or parameters.
 
 ## Uploads
 
@@ -330,7 +334,7 @@ Keep the returned `asset_id` with your selected project. Use it to add a materia
 ```powershell
 mir-cli canvas node add --canvas-id <canvas_id> --type text --content "Planning note" --yes --json
 mir-cli canvas node add --canvas-id <canvas_id> --type seedance2 --prompt "A cinematic shot" --model <model_id> --yes --json
-mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "Video prompt" --ratio "16:9" --duration 12 --resolution 720p --yes --json
+mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --model <model_id> --prompt "Video prompt" --ratio "16:9" --duration 5 --resolution 720p --dry-run --json
 mir-cli canvas node add-suno --canvas-id <canvas_id> --song-title "Velvet Afterglow" --style "R&B, smooth soul" --lyrics "[Verse]..." --yes --json
 mir-cli canvas node add-reference-image --canvas-id <canvas_id> --asset-id <asset_id> --yes --json
 ```
@@ -343,32 +347,32 @@ mir-cli canvas group add --canvas-id <canvas_id> --node-id <node_a> --node-id <n
 mir-cli canvas node add --canvas-id <canvas_id> --type text --content "Shot note" --group-title "Shot 01" --group-with <existing_node_id> --yes --json
 ```
 
-`canvas group add` derives the visual bounds from its member nodes unless `--x`, `--y`, `--width`, and `--height` are supplied. Optional fields are `--group-id`, `--color`, and `--collapsed`. Group writes use the inspected canvas revision and fail on concurrent changes. `node add --group-title` sends `add_node` and `add_group` in one `/ops` request; optional `--group-with` accepts a comma-separated list and may be repeated. The JSON result contains `group_id`, `members`, and the resulting `revision`.
+`canvas group add` sizes the group to fit its members. To set the bounds yourself, supply `--x`, `--y`, `--width` and `--height` together. You can also set `--group-id`, `--color` and `--collapsed`. Use `node add --group-title` to create a node and group together. Add existing members with `--group-with`, repeated or separated by commas. The result includes `group_id`, `members` and `revision`.
 
-For these atomic group writes only, an HTTP 5xx response triggers one read-only canvas verification and never a mutation retry. mir-cli checks the pre-generated node/group IDs; persisted IDs return `response_status: "committed_with_response_error"`, while missing IDs remain a command failure.
+If the canvas changed during editing, inspect it again. A result of `committed_with_response_error` means your changes were saved. Check the group before repeating any step.
 
-Use `mir-cli canvas node types --json` for the offline current-node catalog. `mir-cli canvas capabilities --json` intersects that catalog with the server-supported types, retaining the original historical list as `server_safe_canvas_node_types`. Retired types cannot be added, updated or cloned; existing canvas content can still be inspected and deleted. See [the synchronization record](NODE_SYNC.md).
+Use `mir-cli canvas node types --json` to browse nodes offline. Sign in and run `mir-cli canvas capabilities --json` to see which ones are available. See [Choosing a node](NODE_SYNC.md).
 
-### Current unified video and depth nodes
+### Video and depth nodes
 
 ```powershell
 mir-cli canvas models --task video --json
-mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --model <model_id> --prompt "Video prompt" --ratio 16:9 --duration 10 --resolution 720p --first-last-frames --dry-run --json
+mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --model <model_id> --prompt "The ferry glides past the lighthouse." --ratio 16:9 --duration 10 --resolution 720p --dry-run --json
 mir-cli canvas node add-depth-map --canvas-id <canvas_id> --depth-model small --depth-fps source --depth-max-side 1024 --depth-duration 15 --depth-style gray --yes --json
 mir-cli canvas node connect --canvas-id <canvas_id> --from-node <video_node_id> --to-node <depth_node_id> --yes --json
 ```
 
-`seedance2` is the unified video node, including the current Seedance 2.5, Megaby, and RunningHub H3 model families exposed by the web catalog. `megaby-video` is retired as a separate node; select its available model on `seedance2`. `add-seedance` / type `seedance` creates the current Seedance prompt assistant. Use `add-seedance2` for the unified video node.
+Use `add-seedance2` to create a video node (`seedance2`). Use `add-seedance` for help writing a prompt (`seedance`). Choose a model with `--model` before setting the ratio, duration, resolution or other model options. To use the canvas default, omit both the model and its options.
 
-Unified video maps `--ratio` / `--aspect-ratio` / `--size` to `size`, `--duration` / `--seconds` to numeric `duration`, and `--resolution` to `resolution`. Audio, first/last-frame mode and last-frame output use `--generate-audio` / `--no-audio`, `--first-last-frames` / `--no-first-last-frames`, and `--return-last-frame` / `--no-return-last-frame`. `--seed` accepts integers. These options depend on the chosen model; inspect its current schema with `canvas models`. Model-specific defaults remain with the website. Explicit model values, including `data.model`, are checked against the account's available unified-video families. Supplied ratio, resolution, duration, audio and seed values are checked against the published parameter schema when present. Unsupported family options are rejected.
+Set the aspect ratio with `--ratio`, `--aspect-ratio` or `--size`. Set the length in seconds with `--duration` or `--seconds` and the resolution with `--resolution`. Depending on the model, you can use `--generate-audio` / `--no-audio`, `--first-last-frames` / `--no-first-last-frames`, `--return-last-frame` / `--no-return-last-frame` and an integer `--seed`. Check `mir-cli canvas models --task video --json` for supported combinations.
 
-Depth options are written inside `depthSettings`: `--depth-model small|base`, `--depth-fps source|8|12|15|24|30`, `--depth-max-side 512|768|1024|2048`, `--depth-start` (0–180 seconds), `--depth-duration` (0.2–30 seconds), `--depth-style gray|inferno|viridis`, `--depth-temporal` (0–0.9), and `--depth-invert` / `--no-depth-invert`. Connect exactly one input video and run depth processing in the browser. Updating one depth option preserves the other saved depth settings.
+For depth video, connect one video and start processing in the browser. The options are `--depth-model small|base`, `--depth-fps source|8|12|15|24|30`, `--depth-max-side 512|768|1024|2048`, `--depth-start` (0–180 seconds), `--depth-duration` (0.2–30 seconds), `--depth-style gray|inferno|viridis`, `--depth-temporal` (0–0.9) and `--depth-invert` / `--no-depth-invert`. Changing one option preserves the others.
 
 ### Canvas video styles and presets
 
 For a workflow plan, use optional string fields `style`, `filter`, `composition`, `camera` on a `seedance2` step. Use a name or an ID for each choice.
 
-The signed-in commands below read the current website catalog on each invocation. No client update is needed for additional entries. Styles include both visual styles and directors.
+Sign in to browse visual styles, director styles, filters, compositions and camera movements.
 
 ```sh
 mir-cli canvas presets list --kind style --search "王家卫" --json
@@ -379,26 +383,26 @@ mir-cli canvas node add-seedance2 --canvas-id <canvas_id> --prompt "她走过长
 mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --filter none --yes
 ```
 
-Use names or IDs. For ambiguous names use the ID from list with `show --id` or the corresponding node flag. Compose prints the selected public text around the supplied body locally. It does not resolve connected nodes or enhancement. Keep the original prompt on the node. Add, update and clone store the selection separately so the canvas can display it and apply it once during generation. Omitted choices are preserved on update and clone. Use `--clear-presets` to reset all slots. As with other nodes, use `--yes` only after approval.
+Search by name or use `show --id` to distinguish similar names. `compose` previews the combination without adding connected inputs or enhancing the prompt. When creating a node, pass the original prompt and the preset options separately to avoid applying a style twice. Updating or cloning a node keeps any choices you omit. Use `none` to clear one option or `--clear-presets` to clear them all.
 
-Image, panorama, and unified video nodes accept `--pre-llm` / `--no-pre-llm`, `--pre-llm-model`, and `--pre-llm-template-id`, `--pre-llm-template-name`, `--pre-llm-template-content`. LLM/agent nodes accept `--system-template-id`, `--system-template-name`, `--system-template-content`. These flags also work with `canvas node update`. Template fields store the supplied values; they do not fetch template content by ID. CLI commands prepare nodes; generation remains a manual web action.
+For image, panorama and video prompts, use `--pre-llm` or `--no-pre-llm` to control enhancement. To specify a model or template, use `--pre-llm-model`, `--pre-llm-template-id`, `--pre-llm-template-name` and `--pre-llm-template-content`. For writing assistants, use `--system-template-id`, `--system-template-name` and `--system-template-content`. Supply the template text along with its ID. These options also work with `canvas node update`.
 Omit `--x` and `--y` for automatic placement. Reuse an existing node by ID.
-Use `add-suno` for music or song generation. It accepts `--lyrics`, `--song-title`, `--style`/`--tags`, `--negative-tags`, `--description`, `--version`, `--mode`, and `--instrumental` / `--no-instrumental`, and maps them to the Suno node fields used by the web canvas.
-Suno accepts `v6` (default), `v6.1`, `v6.1-wild`, `v6-wild` and `v6-mini`. Each generation costs 10 credits. Copies of V4 and V5 nodes use V6; partial updates preserve untouched version, model and instrumental fields. Invalid versions, modes and panorama quality values are rejected.
-For Suno nodes, `--title` is treated as the song title for compatibility. Node headers are visual labels; use `--node-title` only when you intentionally want to rename a canvas node header.
+Use `add-suno` for songs and instrumental music. It accepts `--lyrics`, `--song-title`, `--style` / `--tags`, `--negative-tags`, `--description`, `--version`, `--mode` and `--instrumental` / `--no-instrumental`.
+Music versions include `v6` (default), `v6.1`, `v6.1-wild`, `v6-wild` and `v6-mini`. Copies of V4 and V5 nodes use V6. Check the selected version and credit charge before starting generation.
+Use `--song-title` or `--title` for the song title. Use `--node-title` to rename the node on the canvas.
 
-Common direct field mappings:
+### Common node options
 
 - Image nodes: `--aspect-ratio`/`--ratio`, `--resolution`/`--size`, `--negative-prompt`.
-- LLM/agent/Seedance prompt nodes: `--mode`, `--system-prompt`, `--llm-model`, `--hide-output`.
-- Unified video: `--ratio`/`--size` (aspect ratio), `--resolution`, `--duration`, `--generate-audio`/`--no-audio`, `--first-last-frames`/`--no-first-last-frames`, `--return-last-frame`/`--no-return-last-frame`, `--seed`. Availability depends on the selected model. Legacy provider-specific options are rejected.
+- Writing and prompt assistants use `--mode`, `--system-prompt`, `--llm-model` and `--hide-output`.
+- For video inputs and optional audio, see [Video and depth nodes](#video-and-depth-nodes).
 - Action nodes: `add-upscale --upscale-resolution`, `add-resize --resize-mode --resize-width --resize-height`, `add-frame-extractor --source-video-url --current-frame-time`, `add-smart-split --split-rows --split-cols --upscale2k`, `add-panorama-gen --supplement-prompt --quality`.
 
 Common aliases include `add-text`, `add-seedance2`, `add-audio`, `add-video-reference`, `add-agent`, `add-suno`, `add-seedance`, `add-depth-map`, `add-pro-camera`, `add-panorama-gen`, `add-v-camera`, `add-drawing-board`, `add-frame-extractor`, `add-upscale`, `add-resize`, `add-smart-split`, `add-panorama-split`, and `add-relay`.
 
 ## Virtual Shoot
 
-Spatial plan compilation, motion checks, real runtime sampling, PNG captures and MP4/WebM previews are documented in [VCAMERA_PREVIS.md](VCAMERA_PREVIS.md). Use `canvas v-camera scene <compile|validate|sample|capture|render> --help` for local artifact commands. They preserve the separate revision-protected `scene apply` write flow.
+Use the [Virtual Shoot preview guide](VCAMERA_PREVIS.md) to plan a scene, check movement, capture PNG frames or render an MP4 or WebM preview. Run `mir-cli canvas v-camera --help` to see the commands. Use `scene apply` when you are ready to save a scene to a canvas.
 
 Create and inspect:
 
@@ -412,17 +416,17 @@ mir-cli canvas v-camera scene apply --canvas-id <canvas_id> --node-id <node_id> 
 mir-cli canvas node add-v-camera --canvas-id <canvas_id> --yes --json
 ```
 
-`v-camera capabilities --json` is the formal machine-readable contract. It is versioned, runs without login or network access, and reports every field, range, enum, default, reference, world rule, protected field, raw command, and compound helper.
+Run `mir-cli canvas v-camera capabilities --json` offline to look up editable fields, choices, defaults, ranges and how edits affect the scene.
 
-When a canvas contains more than one Virtual Shoot node, pass `--node-id` on every inspect or mutation command.
+If a canvas has several Virtual Shoot nodes, include `--node-id` when inspecting or editing one.
 
-MIR Virtual Shoot uses one global scene timeline; every path point, pose keyframe, action marker, visibility keyframe, shot boundary, and camera cut time is an absolute scene time measured from project second `0`. Entity names may repeat, so automation should retain the stable entity ID returned by each create command and use IDs for later updates.
+Every path point, pose, action, visibility change, shot and cut uses seconds from the beginning of the scene. Save the IDs returned when you create actors, props and cameras. Their names may repeat.
 
-Raw commands are `project set`, actor/prop/camera `add|set|translate|delete|path`, actor `action`, prop `visibility`, `shot`, and `cut`. Raw `set` commands only change explicitly supplied fields. Expected lifecycle effects such as reference cleanup, active-camera selection, and Shot/Cut synchronization are listed under `rawCommandEffects` and returned by affected dry-runs. `camera preset` is the node's public convenience generator; its output is ordinary editable camera fields and global-time keyframes. `camera follow` and `camera aim` are compound helpers whose effects are declared by capabilities. Raw commands remain the unrestricted stable automation interface.
+Use `project set` to adjust the scene. Edit an actor, prop or camera with `add`, `set`, `translate`, `delete` and `path`. Use `actor action`, `prop visibility`, `shot` and `cut` for timing. Preview changes with `--dry-run`, especially before removing an object that a camera or shot uses.
 
-The CLI enforces only the server's basic scene contract:
+#### Scene limits
 
-- numbers must be finite and inside the server range
+- Use finite numbers within the ranges listed by `capabilities`.
 - referenced actors, cameras, shots, assets, and path points must exist
 - all timeline values are global seconds from `0` through `3600`
 - path points, shots, and cuts are sorted by global time
@@ -434,28 +438,28 @@ The CLI enforces only the server's basic scene contract:
 
 ### Virtual Shoot Parameter Reference
 
-Every mutation accepts `--node-id`, `--dry-run`, `--yes`, and `--json`. Use `--node-id` when a canvas contains multiple Virtual Shoot nodes. `--dry-run` and `--yes` are mutually alternative write modes: dry-run prints the patch, while `--yes` authorizes the write.
+For changes to an existing scene, pass the target `--node-id`. Preview with `--dry-run --json`, then replace `--dry-run` with `--yes` to save.
 
-`scene apply` is the atomic bulk entry point for a complete `VCameraProject` version 4. It requires an explicit `--node-id`, validates schema and references locally, reads the latest canvas revision once, and sends the complete scene through one `POST /canvas/{canvasId}/v-camera` request. It never expands the file into actor, prop, camera, path, shot, or cut commands. `--expected-empty` enables backend `create_only` protection, so a target that became populated after inspection fails with `target_not_empty`. `--dry-run` performs no write and reports the target revision, validation result, field summary, entity counts, pose-keyframe counts, and duration. Scene apply cannot write takes, saved scenes, recordings, media, tasks, results, or billing fields.
+`scene apply` replaces the editable scene in the selected node. It requires `--node-id`. Use `--expected-empty` to protect existing work. If you see `target_not_empty`, inspect that node or choose a new one. The preview reports the duration and counts of objects and keyframes. Your recordings and takes are preserved.
 
-The input file must contain all scene fields: `version`, `name`, `fps`, `duration`, `safeFrameRatio`, `cubes`, `actors`, `cameras`, `cameraCuts`, `shots`, and `activeCameraId`. `version` must be the number `4`. Every actor must include canonical `pose` and `poseKeyframes`; every entity and nested item must include each field marked `required` by `capabilities --json`. Scene apply accepts only a canonical project: it rejects implicit numeric coercion, missing required defaults, reordered paths/shots/cuts, zero-time origin rewrites, and a duration that does not already equal the derived scene end. Shot metadata is limited to 50 fields, keys of 1 to 80 characters, and JSON scalar values. Runtime and protected fields may exist in a full project export, but they are not included in the scene patch.
+Start from [a spatial plan](../examples/v-camera-spatial-plan.json) and run `scene compile` to prepare the scene file. For a hand-edited file, include `version` (the number `4`), `name`, `fps`, `duration`, `safeFrameRatio`, `cubes`, `actors`, `cameras`, `cameraCuts`, `shots` and `activeCameraId`. Include `pose` and `poseKeyframes` for each actor and all required fields listed by `capabilities --json`. Keep paths, shots and cuts in time order. Match the initial positions and final duration to the timeline. Shot metadata supports up to 50 entries with keys of 1–80 characters and simple JSON values.
 
-`set --position` changes only the base position and never translates authored path points. Use `actor|prop|camera translate --delta x,y,z` to translate the base and the complete path together. If a zero-time path point exists, it is the canonical initial position; raw position set fails unless `--sync-origin` is explicitly supplied.
+Use `set --position` to move the base position. To move the entire path with it, use `actor|prop|camera translate --delta x,y,z`. When a path starts at time zero, include `--sync-origin` to change its initial position.
 
 Project fields:
 
-| Server field | CLI flag | Accepted value |
+| Scene field | CLI flag | Accepted value |
 | --- | --- | --- |
 | `name` | `--name` | non-empty text |
 | `fps` | `--fps` | `1..120` |
-| `duration` | `--duration` | greater than `0`, up to `3600`; the server derives the final scene end |
+| `duration` | `--duration` | greater than `0`, up to `3600` seconds. The last event sets the scene end. |
 | `safeFrameRatio` | `--safe-frame` | `off`, `9:16`, `16:9`, `1:1` |
 | `activeCameraId` | `--active-camera <id-or-name>` | existing camera ID or unambiguous name |
 | `activeCameraId` | `--clear-active-camera` | stores `null` |
 
 Actor fields:
 
-| Server field | CLI flag | Accepted value |
+| Scene field | CLI flag | Accepted value |
 | --- | --- | --- |
 | `id` | `actor add --id` | optional stable ID; generated when omitted |
 | `name` | `--name` | editable text; duplicates allowed |
@@ -472,11 +476,11 @@ Actor fields:
 | `pose` | `actor add|set --pose-preset <name>` | resolves a generic pose into stable semantic-joint rotations |
 | `pose` | `actor add|set --pose-json <json>` or `--pose-file <file>` | writes a custom canonical pose |
 | `poseKeyframes[]` | `actor pose add --time <seconds> --preset <name> [parameters]` | adds a global-time body-pose keyframe |
-| `poseKeyframes[]` | `actor pose set --points-json <json>` or `--file <file>` | atomically replaces one actor's pose track |
+| `poseKeyframes[]` | `actor pose set --points-json <json>` or `--file <file>` | replaces one actor's pose track |
 
 Prop fields:
 
-| Server field | CLI flag | Accepted value |
+| Scene field | CLI flag | Accepted value |
 | --- | --- | --- |
 | `id` | `prop add --id` | optional stable ID |
 | `name` | `--name` | editable text |
@@ -497,7 +501,7 @@ Prop fields:
 
 Camera fields:
 
-| Server field | CLI flag | Accepted value |
+| Scene field | CLI flag | Accepted value |
 | --- | --- | --- |
 | `id` | `camera add --id` | optional stable ID |
 | `name` | `--name` | editable text |
@@ -537,7 +541,7 @@ Use `path update --point <id>` with any supported field to update one path point
 
 Shot fields:
 
-| Server field | CLI flag | Accepted value |
+| Scene field | CLI flag | Accepted value |
 | --- | --- | --- |
 | `id` | `shot add --id` | optional stable ID |
 | `name` | `--name` | editable text |
@@ -584,7 +588,7 @@ mir-cli canvas v-camera prop visibility set --canvas-id <canvas_id> --prop "seat
 mir-cli canvas v-camera prop delete --canvas-id <canvas_id> --prop "Back wall" --yes --json
 ```
 
-Supported prop presets are `box`, `thin_wall`, `column`, `platform`, `obstacle`, `door_frame`, `stairs`, and `slope`. Stairs accept `--steps 2..20` and default to `5`. Supplying `--asset-id` records a controlled semantic asset reference while Virtual Shoot continues to render proxy geometry. Arbitrary external model URLs are not accepted.
+Choose `box`, `thin_wall`, `column`, `platform`, `obstacle`, `door_frame`, `stairs` or `slope`. Stairs take `--steps 2..20` and default to `5`. Use `--asset-id` to link an asset from your project. The preview uses a simple shape to represent it.
 
 Cameras:
 
@@ -603,7 +607,7 @@ Accepted `--motion-preset` metadata values are `push_in`, `pull_out`, `truck_lef
 
 Movement, timing, framing, and easing are supplied as exact camera fields and keyframes through `camera set` and `camera path set/add`.
 
-`camera preset` recognizes the node's public presets. `--start-time` defaults to `0`; `--duration` is the movement length, so `--start-time 8 --duration 5` generates an `8 → 13` path. Path presets generate editable keyframes, while `fixed_tracking`, `lead_follow`, and `chase_follow` apply explicit tracking settings without creating fake zero-second points. Use `camera set` plus `camera path add|set|update` for unrestricted custom movement.
+Use `camera preset` for a preset move. `--start-time` defaults to zero. With `--start-time 8 --duration 5`, the move runs from second 8 to second 13. Path presets create editable keyframes. `fixed_tracking`, `lead_follow` and `chase_follow` set tracking. To customize a move, use `camera set` and `camera path add|set|update`.
 
 `camera follow` requires an explicit `--offset`; `--derive-offset` opts into deriving it from current placement. It clears `motionPreset` only when `--clear-motion-preset` is supplied. `camera aim` changes only the fields declared for its selected mode.
 
@@ -642,14 +646,11 @@ mir-cli canvas v-camera cut delete --canvas-id <canvas_id> --cut <cut_id> --yes 
 mir-cli canvas v-camera cut clear --canvas-id <canvas_id> --yes --json
 ```
 
-Anchored cuts derive their time from the selected actor path point. All mutations require `--yes`; use `--dry-run` instead to calculate and print the exact project patch without writing. The dedicated endpoint requires the inspected canvas revision and rejects concurrent web edits. It cannot change takes, recording uploads, media results, task ids, billing fields, or ordinary canvas nodes.
+An anchored cut follows its actor’s path point when the timing changes. Use `--dry-run` to preview the change and `--yes` to save. If another editor has changed the canvas, inspect it again before continuing.
 
-### Derived, Runtime, And Protected Fields
+### What changes when you edit a scene
 
-- Derived: project `version`, project `duration`, shot-owned cut `shotId`, and anchored cut time.
-- Runtime-only: `currentTime` and `isPlaying`; these are not persistent authoring inputs.
-- Protected: takes, saved scenes, recordings, uploaded media, generated results, task fields, and billing fields.
-- Generic canvas node data updates cannot modify `vCameraProject`; use the dedicated Virtual Shoot endpoint and its revision check.
+The last event determines the duration. A shot controls its own cut, and an anchored cut follows its path point. Playback and the playhead position are temporary. Use `canvas v-camera` to edit the scene while keeping takes, recordings and generated media intact.
 
 ## Connect And Disconnect
 
@@ -666,7 +667,7 @@ Use connections to reuse shared assets across multiple generation nodes.
 ```powershell
 mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --node-title "New node header" --yes --json
 mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --prompt "Updated prompt" --yes --json
-mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --data-json "{\"ratio\":\"16:9\",\"duration\":\"15\"}" --yes --json
+mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --ratio 16:9 --duration 15 --yes --json
 mir-cli canvas node update --canvas-id <canvas_id> --node-id <node_id> --x 900 --y 120 --width 420 --height 580 --yes --json
 ```
 
@@ -710,7 +711,7 @@ One result ID selects the full set of available images from that generation, in 
 
 `workflow collect --dry-run` reports the selected files before downloading. For canvas downloads, keep `manifest.json` next to the files. Manually running the same download again skips saved files, including a primary image downloaded by an older CLI. After a partial failure check the saved files before retrying. Use the same output folder. No generation is submitted.
 
-Result commands only read completed final media from the explicit canvas id. They do not download all projects, all canvases, history records, source assets, provider responses, storage keys, or internal task data.
+Choose a canvas and a completed result. To download work from another canvas, list that canvas’s results first.
 
 ## Review and generation
 

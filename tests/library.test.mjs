@@ -21,7 +21,7 @@ test("account checks detect changed public model constraints without writing",as
     if(path==="/cli/capabilities")return {version:1,account_policy:1,generation:"review_in_browser",read:[],write:[]};
     if(path==="/cli/availability")return {read:["characters"],write:[]};
     if(path==="/canvas/capabilities")return {data:{safe_canvas_node_types:["text","new-node"]}};
-    if(path==="/canvas/models")return {data:{models:[{id:"mdl_1",label:"Test",task:"video",param_schema:{maximum}}]}};
+    if(path==="/canvas/models")return {data:{models:[{id:"mdl_1",label:"Test",task:"video",param_schema:{properties:{duration:{maximum}}}}]}};
     assert.fail("Unexpected path");
   }};
   const before=await workflow(api,"check",[]);
@@ -70,4 +70,9 @@ test("commerce batch stops on unexpected canvas revision",async()=>{
   const result=await workflow(api,"commerce-batch",["--project-id",pid,"--canvas-id",cid,"--revision","4",
     "--result-id",first,"--result-id",second,"--yes"]);
   assert.equal(result.status,"stopped");assert.equal(calls,1);
+});
+
+test("voice selection only shows saved names", async () => {
+  const api = {getJson: async () => ({mine: [{name:"One", extra:"hidden"}], favorites:[{name:"Two"}], extra:"hidden"})};
+  assert.deepEqual(await workflow(api, "voices", []), {mine:[{name:"One"}], favorites:[{name:"Two"}]});
 });

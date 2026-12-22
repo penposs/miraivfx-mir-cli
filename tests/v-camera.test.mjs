@@ -195,7 +195,7 @@ test("canvas group add confirms a committed write after a 5xx without retrying",
   assert.equal(result.response_error_status, 500);
   assert.equal(result.group_id, requests[0].body.ops[0].group.id);
   assert.equal(result.revision, 437);
-  assert.match(result.message, /Commit succeeded.*response was abnormal/i);
+  assert.match(result.message, /changes are saved.*do not need to submit/i);
 });
 
 test("node and group add confirms both generated IDs after a 5xx without retrying", async () => {

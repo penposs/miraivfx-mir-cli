@@ -5,15 +5,11 @@
   "task": "video",
   "intents": ["视频生成", "多图参考", "多参视频", "图生视频", "文生视频", "video generation"],
   "guidance": [
-    "seedance2 是当前统一视频生成节点；seedance 是提示词助手，不能代替生成节点；video-item 是视频素材或输出。",
-    "先选择网站可用的视频模型，再按该模型支持的选项填写比例、时长和分辨率。若交给网页选择模型，请同时省略这些参数。",
-    "本范例是五张参考图共同连接到一个 seedance2，不是把参考图串联，也不是每张图各建一个视频生成器。",
-    "先读 canvas models --task video，确认模型支持多图参考以及所需数量、时长、分辨率、比例和媒体种类。不能只因模型名含 video 就假设支持多参。",
-    "参考图数量按用户素材和模型限制调整；纯文生视频可去掉所有参考图，仅保留 seedance2。",
-    "如模型支持视频/音频参考，可用 video-item/audio → seedance2；首尾帧仅适用于支持它的模型及相应模式，不是通用多图参考开关。",
-    "参考顺序沿用下面的 setup 连线顺序。连完后核对网页输入区与提示词中的 @image1 等编号；不同模型的引用语法以其当前能力为准。",
-    "复用已有素材节点，新增素材使用上传返回的 asset_id。",
-    "不要复制原 assetOrder/receivedMedia/receivedImages；这些包含旧节点 ID 和旧媒体 URL。如需调整顺序，使用实际节点和网页输入排序。"
+    "用 seedance2 创建视频节点。写提示词可选 seedance，添加视频素材用 video-item。",
+    "先运行 mir-cli canvas models --task video 查看可用模型、素材限制、比例、时长和分辨率。如需稍后在画布里选模型，请一并省略 --model、--ratio、--duration 和 --resolution。",
+    "示例中的五张图片分别连向同一个视频节点。按镜头需要增减参考图，纯文生视频可以只保留视频节点。",
+    "模型支持视频或音频参考时，可以接入 video-item 或 audio 素材。如果使用首尾帧，请只连接一至两张图片。",
+    "复用已有素材，新增素材时使用上传返回的 asset_id。对照画布中的顺序，核对提示词里的 @image1 等编号。"
   ],
   "nodes": [
     {"id": "reference-1", "type": "image-item", "role": "reference", "purpose": "参考图 1：按用户指定角色或主体", "x": -760, "y": 0, "cli_args": ["--asset-id", "{{reference_1_asset_id}}"]},
@@ -25,9 +21,9 @@
       "id": "video-generator", "type": "seedance2", "role": "generation",
       "purpose": "统一视频生成，接收全部所需参考素材", "x": 0, "y": 0,
       "cli_args": ["--prompt", "{{video_prompt}}", "--model", "{{video_model}}", "--ratio", "{{video_ratio}}", "--duration", "{{video_duration}}", "--resolution", "{{video_resolution}}"],
-      "example_prompt": "根据输入区实际编号描述各参考图的用途，再写主体动作、环境、运镜、时间顺序与风格要求。"
+      "example_prompt": "@image1 的旅客与 @image2 的站员在 @image3 的站台上相遇。旅客递出 @image4 的车票，镜头跟随站员的视线移向 @image5 的列车。"
     },
-    {"id": "video-result", "type": "video-item", "role": "generated-result", "purpose": "网页生成成功后的真实视频素材"}
+    {"id": "video-result", "type": "video-item", "role": "generated-result", "purpose": "生成的视频"}
   ],
   "connections": [
     {"fromNode": "reference-1", "toNode": "video-generator", "phase": "setup"},

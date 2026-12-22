@@ -59,7 +59,20 @@ export async function commerce(api:ApiClient,action:string,args:string[]) {
     const mode=get("mode");
     if(!Object.hasOwn(modes,mode) || f.has("text-only") && mode!=="free") throw new Error("Invalid mode");
     await capable();
-    return api.getJson(root+"/options?mode="+mode+"&with_images="+!f.has("text-only"));
+    const options = await api.getJson<Record<string, unknown>>(root+"/options?mode="+mode+"&with_images="+!f.has("text-only"));
+    const strings = (values: unknown) => Array.isArray(values) ? values.filter(v => typeof v === "string") : [];
+    if (!Array.isArray(options.models) || !Number.isSafeInteger(options.max_count))
+      throw new Error("Could not read the available design options");
+    return {
+      max_count: options.max_count, platforms: strings(options.platforms), languages: strings(options.languages),
+      directions: strings(options.directions),
+      models: options.models.map(({key, kind, label, ratios, resolutions}) => {
+        if (typeof key !== "string" || !/^[0-9a-f]{24}$/.test(key)
+            || !["image", "text"].includes(kind) || typeof label !== "string")
+          throw new Error("Could not read a design model");
+        return {key, kind, label, ratios: strings(ratios), resolutions: strings(resolutions)};
+      }),
+    };
   }
   const preview=f.has("dry-run");
   const id=get("request-id",preview?randomUUID():undefined).toLowerCase();

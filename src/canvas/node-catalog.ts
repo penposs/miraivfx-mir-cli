@@ -1,5 +1,3 @@
-// Reviewed against the web Sidebar, context menu, tool actions and NodeType.
-// Backend safe_canvas_node_types also includes historical serialization types.
 export const NODE_TITLES: Record<string, string> = {
   text: "文本便签", "image-item": "参考图", "video-item": "视频素材",
   image: "AI 生图", seedance2: "视频生成", "seed-audio": "Seed Audio 1.5", "video-upscale": "视频高清",
@@ -17,16 +15,6 @@ export const SIDEBAR_NODE_TYPES = [
   "agent", "seed-audio", "suno", "seedance", "panorama-gen", "depth-map",
 ];
 
-// Migration guidance only: these types cannot be created, updated or cloned.
-export const RETIRED_NODE_TYPES: Record<string, string> = {
-  video: "seedance2", "megaby-video": "seedance2", llm: "agent",
-  "seedance-volc": "seedance2", "seedance2-rh-standard": "seedance2",
-  "vibex-webapp": "seedance2", runninghub: "seedance2",
-  "seedance2-runninghub": "seedance2", "sora2-runninghub": "seedance2",
-  "rh-config": "seedance2", "rh-param": "seedance2", "rh-main": "seedance2",
-  "blocking-3d": "v-camera",
-};
-
 export const NODE_ACTION_ALIASES: Record<string, string> = {
   "add-text": "text", "add-audio": "audio", "add-video-reference": "video-item",
   "add-seed-audio": "seed-audio", "add-video-upscale": "video-upscale",
@@ -39,20 +27,15 @@ export const NODE_ACTION_ALIASES: Record<string, string> = {
   "add-panorama-split": "panorama-split", "add-relay": "relay",
 };
 
-const RETIRED_ALIASES: Record<string, string> = {
-  "add-seedance-rh": "seedance2-rh-standard", "add-vibex": "vibex-webapp",
-};
-
 export function assertCurrentNodeType(type: string): void {
-  if (Object.hasOwn(RETIRED_NODE_TYPES, type)) {
-    throw new Error(`Retired node type: ${type}. Use --type ${RETIRED_NODE_TYPES[type]} and its current parameters; legacy parameters are not migrated automatically.`);
-  }
-  if (!CANVAS_NODE_TYPES.has(type)) throw new Error(`Unsupported node type: ${type}`);
+  if (!CANVAS_NODE_TYPES.has(type)) throw new Error("Unsupported node type. Use canvas node types --json.");
 }
 
 export function assertCurrentNodeAction(action: string): void {
-  const type = RETIRED_ALIASES[action] ?? (action.startsWith("add-") ? action.slice(4) : "");
-  if (Object.hasOwn(RETIRED_NODE_TYPES, type)) assertCurrentNodeType(type);
+  if (action.startsWith("add-") && action !== "add-image" && action !== "add-reference-image"
+      && !Object.hasOwn(NODE_ACTION_ALIASES, action)) {
+    throw new Error("Unsupported node command. Use canvas node types --json.");
+  }
 }
 
 export function nodeCatalog() {
@@ -61,7 +44,6 @@ export function nodeCatalog() {
     safe_canvas_node_types: [...CANVAS_NODE_TYPES],
     sidebar_node_types: SIDEBAR_NODE_TYPES,
     aliases: NODE_ACTION_ALIASES,
-    retired_node_types: RETIRED_NODE_TYPES,
     video_generation: {
       node_type: "seedance2",
       model_selection: "Omit --model to use the web default; specify an available model or change it later on the canvas.",
@@ -83,13 +65,17 @@ export function currentCanvasCapabilities(server: Record<string, unknown>) {
   const serverTypes = Array.isArray(server.safe_canvas_node_types)
     ? server.safe_canvas_node_types as string[] : [];
   const available = [...CANVAS_NODE_TYPES].filter(type => serverTypes.includes(type));
+  const safety = server.safety as Record<string, unknown> | undefined;
+  const version = (server.virtual_shoot as {version?: unknown} | undefined)?.version;
   return {
-    ...server,
-    server_safe_canvas_node_types: serverTypes,
+    ...(safety ? { safety: {
+      generation_submission_is_web_only: safety.generation_submission_is_web_only === true,
+      upload_requires_project_ownership: safety.upload_requires_project_ownership === true,
+    } } : {}),
+    ...(typeof version === "number" ? { virtual_shoot: { version } } : {}),
     safe_canvas_node_types: available,
     sidebar_node_types: SIDEBAR_NODE_TYPES.filter(type => available.includes(type)),
     cli_node_types: nodeCatalog().node_types.filter(node => available.includes(node.type)),
-    retired_node_types: RETIRED_NODE_TYPES,
     video_generation: nodeCatalog().video_generation,
     workflow_templates: nodeCatalog().workflow_templates,
   };

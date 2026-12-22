@@ -76,6 +76,12 @@ export function catalog() {
 export async function workflow(api: ApiClient, action: string, args: string[]) {
   if (action === "batch") return canvasBatch(api,args);
   if (Object.hasOwn(selections,action)) return library(api,action as keyof typeof selections,args);
+  if (action === "voices") {
+    const result = await api.getJson<Record<string, unknown>>("/cli/voices" + query(args, lists.voices));
+    const names = (items: unknown) => Array.isArray(items)
+      ? items.filter(item => typeof item?.name === "string").map(({name}) => ({name})) : [];
+    return {mine: names(result.mine), favorites: names(result.favorites)};
+  }
   if (Object.hasOwn(lists,action)) return api.getJson("/cli/" + action + query(args, lists[action]));
   if (action === "skill") {
     const id = value(args, "skill-id");
