@@ -6,14 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readWorkflowTemplate, listWorkflowTemplates, describeWorkflowTemplate, validateWorkflowTemplate } from "../dist/canvas/workflow-templates.js";
-import { addGenericNode } from "../dist/commands/canvas.js";
+import { applyPlan } from "../dist/commands/workflow.js";
+import { addGenericNode, cloneCanvasNode, connectCanvasNodes } from "../dist/commands/canvas.js";
 import { nodeCatalog, currentCanvasCapabilities } from "../dist/canvas/node-catalog.js";
 
 const expected = {
-  "story-script": { task: "llm", types: ["agent", "agent", "text", "text"], setup: [["outline-agent", "episode-agent"]] },
-  "character-three-view": { task: "image", types: ["image", "image-item"], setup: [] },
-  "multi-reference-video": { task: "video", types: ["image-item", "image-item", "image-item", "image-item", "image-item", "seedance2", "video-item"], setup: Array.from({ length: 5 }, (_, i) => [`reference-${i + 1}`, "video-generator"]) },
-  "music-generation": { task: "audio", types: ["suno", "audio", "audio"], setup: [] },
+  "story-script": { task: "llm", types: ["agent", "agent"], setup: [["outline-agent", "episode-agent"]] },
+  "character-three-view": { task: "image", types: ["image"], setup: [] },
+  "multi-reference-video": { task: "video", types: ["image-item", "image-item", "image-item", "image-item", "image-item", "seedance2"], setup: Array.from({ length: 5 }, (_, i) => [`reference-${i + 1}`, "video-generator"]) },
+  "music-generation": { task: "audio", types: ["suno"], setup: [] },
 };
 
 test("four built-in modules route each task to the right generation blueprint", async () => {
@@ -32,19 +33,16 @@ test("four built-in modules route each task to the right generation blueprint", 
 test("construction excludes every runtime result and binds real IDs for directed input edges", async () => {
   for (const id of Object.keys(expected)) {
     const template = await describeWorkflowTemplate(id);
-    const resultIds = template.nodes.filter(node => node.role === "generated-result").map(node => node.id);
+    assert.ok(template.nodes.every(node => ["generation","reference"].includes(node.role)));
+    assert.ok(template.connections.every(edge => edge.phase === "setup"));
     const creates = template.setup_plan.filter(step => step.action !== "connect");
     const connects = template.setup_plan.filter(step => step.action === "connect");
     assert.equal(template.read_only, true);
-    assert.equal(creates.length, template.nodes.length - resultIds.length);
+    assert.equal(creates.length, template.nodes.length);
     assert.equal(connects.length, expected[id].setup.length);
     for (const step of template.setup_plan) {
       assert.equal(step.argv.includes("--yes"), false);
       assert.equal(step.argv.includes("--status"), false);
-      for (const resultId of resultIds) {
-        assert.notEqual(step.bind_node_id_as, resultId);
-        assert.equal(step.argv.includes(`{{node.${resultId}}}`), false);
-      }
     }
     assert.deepEqual(connects.map(step => [step.argv[step.argv.indexOf("--from-node") + 1], step.argv[step.argv.indexOf("--to-node") + 1]]), expected[id].setup.map(([from, to]) => [`{{node.${from}}}`, `{{node.${to}}}`]));
     const serialized = JSON.stringify(template.nodes);
@@ -122,14 +120,47 @@ test("template guards catch wrong generators, reversed input edges and fake outp
   [reversed.connections[0].fromNode, reversed.connections[0].toNode] = [reversed.connections[0].toNode, reversed.connections[0].fromNode];
   assert.throws(() => validateWorkflowTemplate(reversed), /feed generation/);
   const resultSetup = structuredClone(template);
-  resultSetup.connections.at(-1).phase = "setup";
-  assert.throws(() => validateWorkflowTemplate(resultSetup), /feed generation/);
+  resultSetup.connections.at(-1).phase = "generated-result";
+  assert.throws(() => validateWorkflowTemplate(resultSetup), /connection phase/);
   const dangling = structuredClone(template);
   dangling.connections[0].fromNode = "missing";
   assert.throws(() => validateWorkflowTemplate(dangling), /dangling/);
   const fakeResult = structuredClone(template);
-  fakeResult.nodes.at(-1).cli_args = ["--status", "completed"];
-  assert.throws(() => validateWorkflowTemplate(fakeResult), /result nodes/);
+  fakeResult.nodes.push({role:"generated-result",id:"output",type:"video-item"});
+  assert.throws(() => validateWorkflowTemplate(fakeResult), /node role/);
+});
+
+test("manual, inline, cloned and planned outputs are blocked before posting", async () => {
+  const nodes = [
+    {id:"v",type:"seedance2"}, {id:"a",type:"agent"}, {id:"b",type:"agent"},
+    {id:"out",type:"video-item"}, {id:"text", type:"text", content:"real result"},
+    {id:"ref",type:"image-item"},
+  ];
+  const calls = [];
+  const api = {
+    async getJson() { return {success:true,data:{id:"c",revision:1,nodes,connections:[{fromNode:"a",toNode:"text"}]}}; },
+    async postJson(path, body) {
+      calls.push(body.ops);
+      return {success:true,data:{project_id:"p",revision:2}};
+    }
+  };
+  const args = ["--canvas-id","c","--yes"];
+  const connect = (from,to) => connectCanvasNodes(api,[...args,"--from-node",from,"--to-node",to],"");
+  const blocked = /adds results automatically/;
+  await assert.rejects(connect("v","out"), blocked);
+  await assert.rejects(connect("a","text"), blocked);
+  await assert.rejects(addGenericNode(api,[...args,"--type","agent","--connect-to","text"],""), blocked);
+  await assert.rejects(cloneCanvasNode(api,[...args,"--node-id","text","--copy-inputs"],""), blocked);
+  for (const preview of [true,false]) {
+    await assert.rejects(applyPlan(api,"c",1,{nodes:[
+      {key:"gen",type:"agent",prompt:"story"}, {key:"placeholder",type:"text",inputs:["gen"]},
+    ]},preview), blocked);
+  }
+  assert.equal(calls.length,0);
+  await connect("ref","v");
+  await connect("a","b");
+  await connect("text","b");
+  assert.deepEqual(calls.map(([edge])=>[edge.fromNode,edge.toNode]),[["ref","v"],["a","b"],["text","b"]]);
 });
 
 test("CLI discovers bundled files from an unrelated cwd without login or a reachable server", async () => {

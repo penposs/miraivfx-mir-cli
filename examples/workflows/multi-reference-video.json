@@ -5,6 +5,7 @@
   "task": "video",
   "intents": ["视频生成", "多图参考", "多参视频", "图生视频", "文生视频", "video generation"],
   "guidance": [
+    "生成成功后，画布会自动添加结果节点。搭建时不要创建结果节点或连接结果线。",
     "用 seedance2 创建视频节点。写提示词可选 seedance，添加视频素材用 video-item。",
     "先运行 mir-cli canvas models --task video 查看可用模型、素材限制、比例、时长和分辨率。如需稍后在画布里选模型，请一并省略 --model、--ratio、--duration 和 --resolution。",
     "示例中的五张图片分别连向同一个视频节点。按镜头需要增减参考图，纯文生视频可以只保留视频节点。",
@@ -22,15 +23,13 @@
       "purpose": "统一视频生成，接收全部所需参考素材", "x": 0, "y": 0,
       "cli_args": ["--prompt", "{{video_prompt}}", "--model", "{{video_model}}", "--ratio", "{{video_ratio}}", "--duration", "{{video_duration}}", "--resolution", "{{video_resolution}}"],
       "example_prompt": "@image1 的旅客与 @image2 的站员在 @image3 的站台上相遇。旅客递出 @image4 的车票，镜头跟随站员的视线移向 @image5 的列车。"
-    },
-    {"id": "video-result", "type": "video-item", "role": "generated-result", "purpose": "生成的视频"}
+    }
   ],
   "connections": [
     {"fromNode": "reference-1", "toNode": "video-generator", "phase": "setup"},
     {"fromNode": "reference-2", "toNode": "video-generator", "phase": "setup"},
     {"fromNode": "reference-3", "toNode": "video-generator", "phase": "setup"},
     {"fromNode": "reference-4", "toNode": "video-generator", "phase": "setup"},
-    {"fromNode": "reference-5", "toNode": "video-generator", "phase": "setup"},
-    {"fromNode": "video-generator", "toNode": "video-result", "phase": "generated-result"}
+    {"fromNode": "reference-5", "toNode": "video-generator", "phase": "setup"}
   ]
 }

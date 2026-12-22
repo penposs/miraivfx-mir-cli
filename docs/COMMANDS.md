@@ -694,7 +694,7 @@ Delete only exact node ids. Agents should summarize what will be deleted before 
 
 - Put shared assets on the left side of the canvas.
 - Put generation/action nodes on the right side in workflow order.
-- Leave room beside generation nodes for future result nodes.
+- Never create or connect result nodes. The canvas adds them automatically after successful generation. You can then reuse them as inputs.
 - Do not duplicate identical asset nodes in one operation.
 - Keep spacing readable: no overlapping nodes and no excessive blank space.
 

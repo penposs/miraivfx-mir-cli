@@ -325,6 +325,12 @@ export async function handleCanvasCommand(subcommand = "", args: string[]): Prom
 
 const MATERIAL_NODE_TYPES = new Set(["image-item", "video-item", "audio", "file", "text"]);
 
+export function assertSetupConnection(source: string, target: string): void {
+  if (MATERIAL_NODE_TYPES.has(target) && !MATERIAL_NODE_TYPES.has(source) && source !== "relay") {
+    throw new Error("The canvas adds results automatically after generation. Connect references into the generator instead.");
+  }
+}
+
 async function listAllCanvases(api: ApiClient): Promise<{ canvases: CanvasListItem[] }> {
   const projectsResponse = await api.getJson<ProjectListResponse>("/projects");
   const projects = projectsResponse.data ?? [];
@@ -780,9 +786,11 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     throw new Error("--group-with requires --group-title");
   }
   const shape = defaultShapeForNode(nodeType);
-  const canvas = !dryRun || requestedX === undefined || requestedY === undefined || groupTitle || referenceIds.length
+  const connectTo = getFlagValue(args, "--connect-to");
+  const canvas = connectTo || !dryRun || requestedX === undefined || requestedY === undefined || groupTitle || referenceIds.length
     ? await getCanvasData(api, canvasId)
     : undefined;
+  if (connectTo && canvas) assertSetupConnection(nodeType, String(findCanvasNode(canvas, connectTo).type));
   const position = resolveNodePosition(canvas, nodeType, shape, requestedX, requestedY);
   const x = position.x;
   const y = position.y;
@@ -801,7 +809,6 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
     nodeData.depthSettings = { ...DEPTH_DEFAULTS, ...(nodeData.depthSettings as Record<string, unknown> | undefined) };
   }
   const settings = parseSettings(getFlagValue(args, "--settings-json"));
-  const connectTo = getFlagValue(args, "--connect-to");
 
   if (
     nodeType === "v-camera"
@@ -994,7 +1001,7 @@ export async function addGenericNode(api: ApiClient, args: string[], appBase: st
 async function addImageNode(api: ApiClient, args: string[], appBase: string) {
   return addGenericNode(api, ["--type", "image", ...args], appBase);
 }
-async function connectCanvasNodes(api: ApiClient, args: string[], appBase: string): Promise<Record<string, unknown>> {
+export async function connectCanvasNodes(api: ApiClient, args: string[], appBase: string): Promise<Record<string, unknown>> {
   if (!hasFlag(args, "--yes")) {
     throw new Error("Creating a canvas connection requires explicit --yes");
   }
@@ -1002,6 +1009,7 @@ async function connectCanvasNodes(api: ApiClient, args: string[], appBase: strin
   const fromNode = requireValue(getFlagValue(args, "--from-node") ?? getFlagValue(args, "--from"), "--from-node");
   const toNode = requireValue(getFlagValue(args, "--to-node") ?? getFlagValue(args, "--to"), "--to-node");
   const canvas = await getCanvasData(api, canvasId);
+  assertSetupConnection(String(findCanvasNode(canvas, fromNode).type), String(findCanvasNode(canvas, toNode).type));
   const now = Date.now();
 
   const update = await api.postJson<CanvasOpsResponse>(`/canvas/${encodeURIComponent(canvasId)}/ops`, {
@@ -1227,10 +1235,12 @@ export async function cloneCanvasNode(api: ApiClient, args: string[], appBase: s
         typeof connection === "object" &&
         String((connection as any).toNode || "") === sourceNodeId
       ) {
+        const fromNode = String((connection as any).fromNode);
+        assertSetupConnection(String(findCanvasNode(canvas, fromNode).type), clonedNode.type);
         ops.push({
           type: "connect",
           id: randomUUID(),
-          fromNode: String((connection as any).fromNode),
+          fromNode,
           toNode: clonedNode.id,
         });
       }

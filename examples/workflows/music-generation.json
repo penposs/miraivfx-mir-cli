@@ -5,22 +5,18 @@
   "task": "audio",
   "intents": ["音乐生成", "歌曲", "配乐", "纯音乐", "music", "song"],
   "guidance": [
+    "生成成功后，画布会自动添加结果节点。搭建时不要创建结果节点或连接结果线。",
     "在音乐生成节点填写曲名、风格和歌词。生成后在 audio 节点试听。",
     "写好歌词时使用 --mode custom。按描述创作时使用 --mode description --description。纯音乐加上 --instrumental 并省略歌词。",
     "运行 mir-cli canvas models --task audio 查看可用选项。",
-    "示例展示两段音频，实际数量以本次生成结果为准。"
+    "音频数量以本次生成结果为准。"
   ],
   "nodes": [
     {
       "id": "music-generator", "type": "suno", "role": "generation",
       "purpose": "填写歌词、风格和曲名，准备音乐生成", "x": 0, "y": 0,
       "cli_args": ["--mode", "custom", "--song-title", "{{song_title}}", "--style", "{{music_style}}", "--lyrics", "{{lyrics}}"]
-    },
-    {"id": "audio-result-1", "type": "audio", "role": "generated-result", "purpose": "第一段音频"},
-    {"id": "audio-result-2", "type": "audio", "role": "generated-result", "purpose": "第二段音频"}
+    }
   ],
-  "connections": [
-    {"fromNode": "music-generator", "toNode": "audio-result-1", "phase": "generated-result"},
-    {"fromNode": "music-generator", "toNode": "audio-result-2", "phase": "generated-result"}
-  ]
+  "connections": []
 }

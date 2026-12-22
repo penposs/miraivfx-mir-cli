@@ -77,16 +77,16 @@ Preview each step with `commerce run --dry-run`. For a requested step reuse that
 
 Read the selected template with `canvas templates show <template-id> --json`. It gives node roles, connections and a `setup_plan` with command arguments. Browsing templates works offline and leaves the canvas unchanged.
 
-| User intent | Template ID | Nodes to set up | Real output shown in the example |
-| --- | --- | --- | --- |
-| Image generation, character design, three views | `character-three-view` | `image`; for reference-guided images add/reuse `image-item → image` | `image → image-item` |
-| Multi-reference video, image-to-video, text-to-video | `multi-reference-video` | Multiple `image-item → seedance2`; text-to-video may use `seedance2` alone | `seedance2 → video-item` |
-| Story outline and episode script | `story-script` | `agent → agent`, or one `agent` for a single writing stage | Each `agent → text` |
-| Song, music, instrumental score | `music-generation` | `suno`, with lyrics/style/title directly in its form | `suno → audio` |
+| User intent | Template ID | Nodes to set up |
+| --- | --- | --- |
+| Image generation, character design, three views | `character-three-view` | `image`; for reference-guided images add/reuse `image-item → image` |
+| Multi-reference video, image-to-video, text-to-video | `multi-reference-video` | Multiple `image-item → seedance2`; text-to-video may use `seedance2` alone |
+| Story outline and episode script | `story-script` | `agent → agent`, or one `agent` for a single writing stage |
+| Song, music, instrumental score | `music-generation` | `suno`, with lyrics/style/title directly in its form |
 
 - Treat these as adaptable examples, not a fixed number of nodes or an automatic import. Change prompts, reference counts and parameters to the user's needs and current model capabilities.
 - Do not guess node types from their names: `seedance` is a prompt assistant, **not** the video generator; `image-item`, `video-item`, `audio` and `text` are materials/results, **not** generation nodes. Use `image`, `seedance2`, `suno` and `agent` for the four respective generation tasks.
-- Only create/reuse the nodes in `setup_plan` and connect edges marked `phase: setup`. Nodes marked `generated-result` and their edges explain the source example's successful outputs; never create them as placeholders or mark work completed before generation.
+- For every generator, create only inputs, processing steps and their dependencies. Never create a result placeholder or connect a generator to a material or text output. The website adds results automatically on success. Reuse a real result as input to another generator only after it appears.
 - Replace `{{...}}` bindings with user inputs, live model choices and actual returned node IDs. `bind_node_id_as` maps symbolic IDs to real `node_id` values. Reuse an existing reference node by binding its actual ID and skipping its create step.
 - `setup_plan` is data, not an executable script. Its argument arrays omit permission flags: preview node additions with `--dry-run`, then perform authorized writes with `--yes`; connection commands require `--yes` and have no dry-run mode. Keep user prompts as literal argument values, never interpolate them into shell code.
 - Materials feed generation nodes: use `--from-node <material_id> --to-node <generator_id>`. `--connect-to` on a newly created node means **new node → target**, not the reverse. Never chain reference images together to represent multi-image input.
@@ -140,7 +140,7 @@ Use [the preview guide](../../docs/VCAMERA_PREVIS.md) for geometry, actions and 
 - Treat the left side of the layout as the shared asset library: place role, scene, prop, audio, and file reference nodes in compact columns with stable spacing.
 - Treat the right side as the generation lane: place image/video/audio/action nodes in timeline order, with enough horizontal space to their right or lower-right for future result nodes.
 - For storyboard or multi-shot work, do not duplicate identical asset nodes inside every shot group. Create one shared asset node and connect it to multiple shot nodes.
-- Keep groups readable but compact: avoid overlapping nodes, avoid excessive blank space, and reserve a small gap between shot groups so generated result nodes can be added later without covering prompts or references.
+- Keep groups readable but compact: avoid overlapping nodes, avoid excessive blank space, and reserve a small gap between shot groups so the canvas can display results automatically without covering prompts or references.
 - Prefer deterministic coordinates in grids or lanes. Agents should compute positions before mutating the canvas instead of relying on manual drag cleanup.
 
 ## Safety Rules

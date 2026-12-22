@@ -7,7 +7,7 @@ const TASKS = new Set(["llm", "image", "video", "audio"]);
 export interface WorkflowNode {
   id: string;
   type: string;
-  role: "generation" | "reference" | "generated-result";
+  role: "generation" | "reference";
   purpose: string;
   x?: number;
   y?: number;
@@ -23,7 +23,7 @@ export interface WorkflowTemplate {
   intents: string[];
   guidance: string[];
   nodes: WorkflowNode[];
-  connections: { fromNode: string; toNode: string; phase: "setup" | "generated-result" }[];
+  connections: { fromNode: string; toNode: string; phase: "setup" }[];
 }
 
 // Resolve relative to the installed package, not the caller's working directory.
@@ -47,16 +47,14 @@ export function validateWorkflowTemplate(template: WorkflowTemplate): void {
   for (const node of template.nodes) {
     if (!node.id || nodes.has(node.id)) invalid("duplicate or empty node ID");
     assertCurrentNodeType(node.type);
-    if (!["generation", "reference", "generated-result"].includes(node.role)) invalid("node role");
+    if (!["generation", "reference"].includes(node.role)) invalid("node role");
     if (node.role === "generation" && node.type !== generationTypes[template.task]) {
       invalid(`${template.task} generation requires ${generationTypes[template.task]}, not ${node.type}`);
     }
     if (node.role === "reference" && !["image-item", "video-item", "audio", "text", "file"].includes(node.type)) {
       invalid("reference must be a material node");
     }
-    if (node.role === "generated-result") {
-      if (node.cli_args) invalid("result nodes must not have creation commands");
-    } else if (!Array.isArray(node.cli_args) || !node.cli_args.every(arg => typeof arg === "string")
+    if (!Array.isArray(node.cli_args) || !node.cli_args.every(arg => typeof arg === "string")
       || !Number.isFinite(node.x) || !Number.isFinite(node.y)) {
       invalid("setup nodes need CLI arguments and layout coordinates");
     }
@@ -69,11 +67,8 @@ export function validateWorkflowTemplate(template: WorkflowTemplate): void {
     const to = nodes.get(edge.toNode);
     const key = `${edge.fromNode}:${edge.toNode}`;
     if (!from || !to || from === to || edges.has(key)) invalid("dangling, self or duplicate connection");
-    if (edge.phase === "setup") {
-      if (from!.role === "generated-result" || to!.role !== "generation") invalid("setup connections must feed generation nodes");
-    } else if (edge.phase === "generated-result") {
-      if (from!.role !== "generation" || to!.role !== "generated-result") invalid("result connection direction");
-    } else invalid("connection phase");
+    if (edge.phase !== "setup") invalid("connection phase");
+    if (to!.role !== "generation") invalid("setup connections must feed generation nodes");
     edges.add(key);
   }
 }
@@ -96,8 +91,6 @@ export async function listWorkflowTemplates(task?: string) {
 
 export async function describeWorkflowTemplate(id: string) {
   const template = await readWorkflowTemplate(id);
-  const setupNodes = template.nodes.filter(node => node.role !== "generated-result");
-  const setupEdges = template.connections.filter(edge => edge.phase === "setup");
   return {
     ...template,
     read_only: true,
@@ -107,19 +100,19 @@ export async function describeWorkflowTemplate(id: string) {
       "Choose prompts, references and settings that fit your project and the selected model.",
       "Replace {{...}} bindings with user inputs, current model values and actual IDs returned by node creation. Reuse existing reference nodes when available.",
       "setup_plan argv arrays omit write permission flags. Node creation supports --dry-run for preview; append --yes only for authorized writes. Connections require --yes and do not support dry-run.",
-      "Use IDs from the current project. Nodes marked generated-result appear after generation and need no setup.",
+      "Use IDs from the current project. Never create or connect result nodes. The canvas adds them automatically after successful generation.",
       "Check the connections on the canvas. Run each step after its inputs are ready.",
     ],
-    required_bindings: ["canvas_id", ...new Set(setupNodes.flatMap(node => (node.cli_args ?? []).flatMap(arg =>
+    required_bindings: ["canvas_id", ...new Set(template.nodes.flatMap(node => (node.cli_args ?? []).flatMap(arg =>
       [...arg.matchAll(/\{\{([^{}]+)\}\}/g)].map(match => match[1]))))],
     setup_plan: [
-      ...setupNodes.map(node => ({
+      ...template.nodes.map(node => ({
         action: node.role === "reference" ? "reuse_or_create_node" : "create_node",
         bind_node_id_as: node.id,
         argv: ["mir-cli", "canvas", "node", "add", "--canvas-id", "{{canvas_id}}", "--type", node.type,
           "--x", String(node.x), "--y", String(node.y), ...(node.cli_args ?? []), "--json"],
       })),
-      ...setupEdges.map(edge => ({
+      ...template.connections.map(edge => ({
         action: "connect",
         argv: ["mir-cli", "canvas", "node", "connect", "--canvas-id", "{{canvas_id}}",
           "--from-node", `{{node.${edge.fromNode}}}`, "--to-node", `{{node.${edge.toNode}}}`, "--json"],

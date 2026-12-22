@@ -4,7 +4,7 @@ import { getFlagValue, hasFlag } from "../core/args.js";
 import { openUrl } from "../core/open.js";
 import { loadRuntimeConfig } from "../core/config.js";
 import { json } from "../core/output.js";
-import { addGenericNode, getCanvasData } from "./canvas.js";
+import { addGenericNode, assertSetupConnection, getCanvasData } from "./canvas.js";
 import { randomUUID } from "node:crypto";
 import { canvasBatch } from "./canvas-batch.js";
 import { library, selections } from "./library.js";
@@ -138,7 +138,7 @@ export async function applyPlan(api: ApiClient, cid: string, revision: number, p
     throw new Error("Expected a plan with 1–50 nodes");
   const canvas = await getCanvasData(api,cid);
   if (canvas.id !== cid || revision !== canvas.revision) throw new Error("Canvas changed. Inspect and review the new revision");
-  const known = new Set(canvas.nodes.map((n:any) => n.id));
+  const known = new Map<string,string>(canvas.nodes.map((n:any) => [n.id, n.type]));
   const ids = new Map<string,string>();
   const right = canvas.nodes.reduce<number>((x,n:any) => Math.max(x,Number(n.x || 0) + Number(n.width || 300) + 100),0);
   const ops = [];
@@ -165,10 +165,11 @@ export async function applyPlan(api: ApiClient, cid: string, revision: number, p
     for (const key of inputs) {
       const fromNode = ids.get(key) ?? key;
       if (!known.has(fromNode)) throw new Error("Inputs must exist on this canvas or earlier in the plan");
+      assertSetupConnection(known.get(fromNode)!, add.node.type);
       ops.push({type:"connect", id:randomUUID(), fromNode, toNode:add.node.id});
     }
     if (ops.length > 50) throw new Error("A plan can add up to 50 nodes and connections in total");
-    known.add(add.node.id);
+    known.set(add.node.id, add.node.type);
     ids.set(spec.key,add.node.id);
   }
   if (preview) return {dry_run:true, revision, operations:ops.length, nodes:plan.nodes};
